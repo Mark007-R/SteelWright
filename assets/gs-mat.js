@@ -109,18 +109,47 @@
     toolOlive: { c: 0x4a5138, m: 0.2, r: 0.56, n: 'nCast', ns: 0.3, w: [0x9a9d98, 1, 0.4], e: [1.8, 4.6, 2.6, 0.6], v: [0.25, 0.1] },
     pegboard: { c: 0xffffff, map: 'peg', m: 0, r: 0.8, n: 'nPoly', ns: 0.25, w: [0xcbb08a, 0, 0.85], e: [4, 9, 2, 0.25], v: [0.15, 0.06] },
     plaster: { c: 0x8d8a82, m: 0, r: 0.93, n: 'nCast', ns: 0.7, w: [0xb5b1a8, 0, 0.95], e: [9, 12, 0, 0.1], v: [0.08, 0.1] },
-    shellRed: { c: 0x8e1b16, m: 0, r: 0.42, n: 'nRib', ns: 0.35, w: [0x5c1814, 0, 0.6], e: [2.5, 6, 2.2, 0.4], v: [0.2, 0.1] }
+    shellRed: { c: 0x8e1b16, m: 0, r: 0.42, n: 'nRib', ns: 0.35, w: [0x5c1814, 0, 0.6], e: [2.5, 6, 2.2, 0.4], v: [0.2, 0.1] },
+    /* throwables: painted steel bodies and cans (the colour finishes re-colour it; chips show bare steel) */
+    paint: { c: 0x26282b, m: 0.1, r: 0.56, n: 'nCast', ns: 0.22, w: [0x9a9ea3, 1, 0.36], e: [1.5, 4.0, 2.6, 0.8], v: [0.25, 0.1] },
+    leather: { c: 0x5a3b24, m: 0, r: 0.7, n: 'nCast', ns: 0.55, w: [0x8a6a4a, 0, 0.86], e: [2.0, 5.0, 2.2, 0.4], v: [0.22, 0.16] },
+    cord: { c: 0x8f7c58, m: 0, r: 0.92, n: 'nCloth', ns: 1, w: [0x6d6048, 0, 0.95], e: [9, 12, 0, 0], v: [0.06, 0.2] },
+    rag: { c: 0xb9b3a2, m: 0, r: 0.9, n: 'nCloth', ns: 1, w: [0x8a8474, 0, 0.95], e: [9, 12, 0, 0], v: [0.08, 0.26] },
+    tack: { c: 0x2c3526, m: 0, r: 0.34, n: 'nStipple', ns: 0.7, cc: 0.55, ccr: 0.22, w: [0x4a5440, 0, 0.6], e: [2.4, 6, 2.2, 0.2], v: [0.3, 0.1] }
   };
   SURF.woodR = SURF.wood;
+  /* marking paint for bands, caps and tubes: it keeps its colour whatever the finish is */
+  const MARK = { mkYellow: 0xd6b23a, mkWhite: 0xe4e1d6, mkRed: 0xc23a2a, mkGreen: 0x3f9a4c, mkViolet: 0x7d4fb8, mkBlue: 0x2c5a9a, mkOrange: 0xe07b1a, mkGrey: 0x70767c };
+  Object.keys(MARK).forEach((k) => {
+    SURF[k] = { c: MARK[k], m: 0, r: 0.5, n: 'nCast', ns: 0.18, w: [0x8c9095, 1, 0.4], e: [1.6, 4.2, 2.6, 0.7], v: [0.22, 0.1] };
+  });
+
+  /* Bottle glass and the liquid in the bottle (the key 'fill') are see-through. Each is drawn as a tint that darkens
+     whatever is behind it: that does not bend the view, but it never sorts wrongly and costs no extra pass.
+     The tint changes with the angle of the surface to the eye. Each entry is [colour, strength at the rim, how far in
+     from the rim the change reaches]. Glass is a thin wall, so it shows most at the rim, where you look along the wall.
+     The liquid shows most through the middle, where the way through it is longest. */
+  const TINT = { tintAmber: [0x94500f, 2.4, 0.6], tintGreen: [0x2a6a36, 2.4, 0.6], tintClear: [0xc2d5d4, 3.2, 0.6], fill: [0xc27518, 0.35, 1] };
+  const TINT_VS = 'varying vec3 vN; varying vec3 vV; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }';
+  const TINT_FS = 'uniform vec3 tint; uniform vec2 k; varying vec3 vN; varying vec3 vV; void main() { float nv = abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(pow(tint, vec3(mix(k.x, 1.0, smoothstep(0.0, k.y, nv)))), 1.0);\n#include <colorspace_fragment>\n}';
+  /* the glass gets its shine as a second layer on top. That layer also carries a faint colour of its own,
+     so lit glass does not go black in front of a dark wall */
+  const SHINE = { shineAmber: 0x2c1503, shineGreen: 0x08210e, shineClear: 0x0d1111 };
+  /* things that give off light: [colour, strength]. glow = light sticks and coils, led = small signal lights */
+  const GLOW = {
+    glowGreen: [0x3cff6e, 1.5], glowOrange: [0xff8a1e, 1.7], glowBlue: [0x2e9bff, 1.9], glowRed: [0xff3322, 1.7],
+    glowCyan: [0x22e0ff, 3.4], glowViolet: [0xa64dff, 3.6], glowAmber: [0xffb020, 3.2], glowWhite: [0xfff1dc, 1.9],
+    ledRed: [0xff2a1a, 11], ledGreen: [0x30ff60, 9], ledBlue: [0x3aa0ff, 11], ledAmber: [0xffa51e, 10]
+  };
 
   /* whole-gun colour finishes: each one re-colours the listed surfaces */
   const FINISH = {
     black: { label: 'Black', swatch: '#1f2023', set: {} },
-    earth: { label: 'Dark earth', swatch: '#8b7658', set: { alu: { c: 0x86725a, m: 0.2, r: 0.6 }, poly: { c: 0x7c6a53 }, grip: { c: 0x736249 }, ribbed: { c: 0x7c6a53 } } },
-    olive: { label: 'Olive', swatch: '#4d5342', set: { alu: { c: 0x4c5241, m: 0.2, r: 0.6 }, poly: { c: 0x464c3c }, grip: { c: 0x3f4536 }, ribbed: { c: 0x464c3c } } },
-    grey: { label: 'Tungsten', swatch: '#6d7073', set: { alu: { c: 0x66696d, m: 0.55, r: 0.5 }, stamped: { c: 0x5c5f63, m: 0.6, r: 0.48 }, poly: { c: 0x2a2c2f } } },
-    steel: { label: 'Stainless', swatch: '#c0c3c7', set: { alu: { c: 0xb9bcc0, m: 1, r: 0.36 }, steel: { c: 0xadb0b4, m: 1, r: 0.34 }, blued: { c: 0xbdc0c4, m: 1, r: 0.3 }, stamped: { c: 0xb4b7bb, m: 1, r: 0.34 } } },
-    gold: { label: 'Gold', swatch: '#d9ad4e', set: { alu: { c: 0xf2c761, m: 1, r: 0.24, w: [0xfff0c0, 1, 0.18] }, steel: { c: 0xeec25c, m: 1, r: 0.26, w: [0xfff0c0, 1, 0.18] }, blued: { c: 0xf2c761, m: 1, r: 0.2, w: [0xfff0c0, 1, 0.16] }, stamped: { c: 0xf2c761, m: 1, r: 0.24, w: [0xfff0c0, 1, 0.18] } } }
+    earth: { label: 'Dark earth', swatch: '#8b7658', set: { alu: { c: 0x86725a, m: 0.2, r: 0.6 }, poly: { c: 0x7c6a53 }, grip: { c: 0x736249 }, ribbed: { c: 0x7c6a53 }, paint: { c: 0x9b8763 } } },
+    olive: { label: 'Olive', swatch: '#4d5342', set: { alu: { c: 0x4c5241, m: 0.2, r: 0.6 }, poly: { c: 0x464c3c }, grip: { c: 0x3f4536 }, ribbed: { c: 0x464c3c }, paint: { c: 0x4b5237 } } },
+    grey: { label: 'Tungsten', swatch: '#6d7073', set: { alu: { c: 0x66696d, m: 0.55, r: 0.5 }, stamped: { c: 0x5c5f63, m: 0.6, r: 0.48 }, poly: { c: 0x2a2c2f }, paint: { c: 0x676a6e, m: 0.35, r: 0.5 } } },
+    steel: { label: 'Stainless', swatch: '#c0c3c7', set: { alu: { c: 0xb9bcc0, m: 1, r: 0.36 }, steel: { c: 0xadb0b4, m: 1, r: 0.34 }, blued: { c: 0xbdc0c4, m: 1, r: 0.3 }, stamped: { c: 0xb4b7bb, m: 1, r: 0.34 }, paint: { c: 0xb4b7bb, m: 1, r: 0.36, w: [0xdadcdf, 1, 0.2] } } },
+    gold: { label: 'Gold', swatch: '#d9ad4e', set: { alu: { c: 0xf2c761, m: 1, r: 0.24, w: [0xfff0c0, 1, 0.18] }, steel: { c: 0xeec25c, m: 1, r: 0.26, w: [0xfff0c0, 1, 0.18] }, blued: { c: 0xf2c761, m: 1, r: 0.2, w: [0xfff0c0, 1, 0.16] }, stamped: { c: 0xf2c761, m: 1, r: 0.24, w: [0xfff0c0, 1, 0.18] }, paint: { c: 0xf2c761, m: 1, r: 0.24, w: [0xfff0c0, 1, 0.18] } } }
   };
   const FINISH_ORDER = ['black', 'earth', 'olive', 'grey', 'steel', 'gold'];
 
@@ -177,6 +206,22 @@
         m = new T.MeshBasicMaterial({ color: new T.Color(5, 0.22, 0.1), transparent: true, opacity: 0.3, depthWrite: false, blending: T.AdditiveBlending });
         m.userData.keep = true;
         m.userData.ghost = true;
+      } else if (TINT[key]) {
+        const g = TINT[key];
+        m = new T.ShaderMaterial({ uniforms: { tint: { value: new T.Color(g[0]) }, k: { value: new T.Vector2(g[1], g[2]) } }, vertexShader: TINT_VS, fragmentShader: TINT_FS, transparent: true, blending: T.MultiplyBlending });
+        m.userData.keep = true;
+        /* the liquid is drawn before the glass around it, and the shine last */
+        m.userData.order = key === 'fill' ? 2 : 3;
+      } else if (SHINE[key] != null) {
+        m = new T.MeshPhysicalMaterial({ color: SHINE[key], metalness: 0, roughness: 0.045, transparent: true, blending: T.AdditiveBlending, depthWrite: false });
+        m.envMapIntensity = 1.25;
+        m.userData.keep = true;
+        m.userData.ghost = true;
+        m.userData.order = 4;
+      } else if (GLOW[key]) {
+        const g = GLOW[key];
+        m = new T.MeshStandardMaterial({ color: 0x0a0a0a, metalness: 0, roughness: 0.34, emissive: g[0], emissiveIntensity: g[1] });
+        m.userData.keep = true;
       } else {
         m = this.surface(SURF.steel, seed);
       }
