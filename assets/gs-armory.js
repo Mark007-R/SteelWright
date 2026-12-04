@@ -2,7 +2,9 @@
    Small helpers for building parts, the attachments every gun shares (sights, muzzle devices, grips, lights)
    and the list the page reads its guns from. The guns themselves live in the gs-arm-*.js files.
    Every gun is a list of parts; every part is a list of simple 3D shapes (units: cm).
-   +X points to the muzzle, +Y is up, +Z is the gun's right side. All models are made up for this page. */
+   +X points to the muzzle, +Y is up, +Z is the gun's right side. All models are made up for this page.
+   The throwables (gs-arm-throwables.js, gs-arm-gadgets.js, gs-arm-blades.js) are built the same way: they are
+   game items, so only what you see and hold from the outside is modelled. */
 (function () {
   'use strict';
   const GS = window.GS = window.GS || {};
@@ -279,14 +281,79 @@
     D('LASER', 0.2, 0.45, 1.8, 0.26)
   ]);
 
+  /* ---------- upright things (throwables stand on the mat; their turned profiles are [height, radius]) ---------- */
+  const RAD = Math.PI / 180;
+  const TAU = Math.PI * 2;
+  /* a turned profile standing upright on the middle line */
+  const UP = (pts, m, y, o) => L(pts, 0, y || 0, 0, m, 'y', o);
+  /* part of an oval outline as [height, radius] points, from angle a0 to a1 (0 = the widest point) */
+  const oval = (cy, ry, rx, a0, a1, n) => many(n + 1, (i) => {
+    const a = (a0 + (a1 - a0) * i / n) * RAD;
+    return [cy + Math.sin(a) * ry, Math.cos(a) * rx];
+  });
+  /* the outline of a bent strip of sheet metal or cloth: a path seen from the side, given a thickness */
+  const bent = (path, th) => {
+    const a = [];
+    const b = [];
+    const n = path.length;
+    for (let i = 0; i < n; i += 1) {
+      const p = path[i];
+      const q0 = path[Math.max(0, i - 1)];
+      const q1 = path[Math.min(n - 1, i + 1)];
+      let tx = q1[0] - q0[0];
+      let ty = q1[1] - q0[1];
+      const len = Math.hypot(tx, ty) || 1;
+      tx /= len;
+      ty /= len;
+      a.push([p[0] - ty * th / 2, p[1] + tx * th / 2]);
+      b.push([p[0] + ty * th / 2, p[1] - tx * th / 2]);
+    }
+    return a.concat(b.reverse());
+  };
+  /* a closed wire ring. plane 'xy' faces the viewer, 'xz' lies flat, 'yz' faces sideways */
+  const hoop = (R, wire, x, y, z, m, plane) => TB(many(16, (i) => {
+    const a = i / 16 * TAU;
+    const c = Math.cos(a) * R;
+    const s = Math.sin(a) * R;
+    return plane === 'xz' ? [x + c, y, z + s] : (plane === 'yz' ? [x, y + c, z + s] : [x + c, y + s, z]);
+  }), wire, m, { closed: true, tension: 0.5 });
+  /* the same shape n times around the upright middle line: f(angle in degrees, index) */
+  const around = (n, f, start) => many(n, (i) => f((start || 0) + i * 360 / n, i));
+  /* a point dist away from the middle line, at an angle (0 = toward +X, 90 = toward the viewer) */
+  const polar = (dist, deg) => [Math.cos(deg * RAD) * dist, Math.sin(deg * RAD) * dist];
+  /* a round dark opening on the side of an upright tube, facing outward */
+  const port = (r, dist, y, deg, m, deep) => C(r, deep || 0.1, Math.cos(deg * RAD) * dist, y, Math.sin(deg * RAD) * dist, m || 'slot', 'x', null, 0, [0, -deg, 0]);
+  /* text printed around an upright can of radius r, bending with it. ang = where its middle faces (0 = the viewer, 90 = +X) */
+  const wrap = (text, y, r, h, o) => D(text, 0, y, 0, h, Object.assign({ wrap: r, ang: 22 }, o || {}));
+  /* a thin coat of marking paint around an upright can, from height y0 to y1 at radius r */
+  const coat = (y0, y1, r, m) => UP([[y0, r], [y0, r + 0.016], [y1, r + 0.016], [y1, r]], m);
+  /* a ring with a hole through it, standing upright: from height y0 to y1, between the radii r0 and r1 */
+  const collar = (y0, y1, r0, r1, m) => UP([[y0, r0], [y0, r1], [y1, r1], [y1, r0], [y0, r0]], m);
+  /* the points of a circle, for profiles and for round holes in them */
+  const disc = (cx, cy, r, n) => many(n || 24, (i) => [cx + Math.cos(i / (n || 24) * TAU) * r, cy + Math.sin(i / (n || 24) * TAU) * r]);
+  /* stencil and print colours for text */
+  const INK = { yellow: { c: 0xe2bd45, a: 0.9 }, white: { c: 0xe9e6dc, a: 0.88 }, black: { c: 0x17191c, a: 0.94, heavy: true }, red: { c: 0xb0281c, a: 0.95, heavy: true } };
+
   /* ---------- the roster ---------- */
+  /* A class may bring its own words for the page: its stat rows (stats), a colour finish to start with (finish),
+     a belt with that many places (belt), the smallest box the camera frames (frame) and the name of the
+     take-apart mode (strip). A single thing may also bring a short name for its button (tab) and, if it lies
+     flat, the view the camera starts from (view). */
   const CLASSES = [
     { id: 'pistol', label: 'Pistols' },
     { id: 'smg', label: 'SMGs' },
     { id: 'rifle', label: 'Rifles' },
     { id: 'shotgun', label: 'Shotguns' },
     { id: 'sniper', label: 'Precision' },
-    { id: 'mg', label: 'Machine guns' }
+    { id: 'mg', label: 'Machine guns' },
+    {
+      id: 'throw', label: 'Throwables', finish: 'olive', belt: 4, frame: [17, 12.5], strip: 'Take apart', base: 'standard parts',
+      stats: {
+        keys: ['dmg', 'area', 'dur', 'ctl', 'rng'],
+        name: { dmg: 'Damage', area: 'Area', dur: 'Lasts', ctl: 'Control', rng: 'Throw' },
+        lbl: { dmg: 'DMG', area: 'AREA', dur: 'LASTS', ctl: 'CTL', rng: 'THROW' }
+      }
+    }
   ];
   const ARM = GS.ARMORY = {
     order: [],
@@ -296,6 +363,8 @@
     add: function (def) {
       def.byId = {};
       def.nodes.forEach((nd) => { def.byId[nd.id] = nd; });
+      const cl = CLASSES.find((c) => c.id === def.cls);
+      if (cl && cl.frame && !def.frame) def.frame = cl.frame;
       if (!ARM.byId[def.id]) ARM.order.push(def.id);
       ARM.byId[def.id] = def;
       const rank = (id) => { const i = CLASSES.findIndex((c) => c.id === ARM.byId[id].cls); return i < 0 ? 99 : i; };
@@ -308,6 +377,8 @@
     B: B, RB: RB, C: C, S: S, P: P, L: L, X: X, R: R, CY: CY, HX: HX, TB: TB, SP: SP, D: D, LF: LF, many: many,
     flat: flat, opt: opt, none: none, both: both, pin: pin, screw: screw, screwTop: screwTop, trig: trig, guard: guard,
     grooves: grooves, slots: slots, round: round, clampBase: clampBase, flipSight: flipSight,
+    UP: UP, oval: oval, bent: bent, hoop: hoop, around: around, polar: polar, port: port, wrap: wrap,
+    coat: coat, collar: collar, disc: disc, INK: INK,
     opDot: opDot, opHolo: opHolo, opMicro: opMicro, opPrism: opPrism, scope: scope,
     mzFlash: mzFlash, mzComp: mzComp, mzBrake: mzBrake, mzSupp: mzSupp,
     ubVert: ubVert, ubAngled: ubAngled, ubStop: ubStop, ubBipod: ubBipod, sdLight: sdLight, sdLaser: sdLaser

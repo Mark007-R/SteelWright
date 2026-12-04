@@ -489,10 +489,11 @@
       return t;
     }
 
-    /* small text mark (roll marks, selector letters, labels): white on clear */
+    /* small text mark (roll marks, selector letters, labels): white on clear.
+       heavy draws thicker letters: dark print on a light ground thins out when it is seen small */
     mark(text, opt) {
       const o = opt || {};
-      const key = text + '|' + (o.font || '') + '|' + (o.box ? 1 : 0);
+      const key = text + '|' + (o.font || '') + '|' + (o.box ? 1 : 0) + (o.heavy ? '|h' : '');
       if (this.marks[key]) return this.marks[key];
       const px = 64;
       const font = (o.font || 'bold') + ' ' + px + 'px "Arial Narrow", Arial, Helvetica, sans-serif';
@@ -511,6 +512,12 @@
       x.textAlign = 'center';
       x.fillStyle = '#fff';
       lines.forEach((ln, i) => x.fillText(ln, c.width / 2, pad + px * 0.54 + i * px * 1.08));
+      if (o.heavy) {
+        x.strokeStyle = '#fff';
+        x.lineJoin = 'round';
+        x.lineWidth = px * 0.07;
+        lines.forEach((ln, i) => x.strokeText(ln, c.width / 2, pad + px * 0.54 + i * px * 1.08));
+      }
       if (o.box) {
         x.strokeStyle = '#fff';
         x.lineWidth = 5;
