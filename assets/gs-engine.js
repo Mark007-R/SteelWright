@@ -11,6 +11,8 @@
   const SHADOW_HALF = 112;
   /* the lowest point of the gun rests just on top of the cutting mat (which is 0.3 cm thick) */
   const GAP = 0.34;
+  /* the view the camera starts from: [turn, tilt] in radians (tilt 0 = straight down, 1.57 = level) */
+  const HOME = [0.5, 1.28];
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
   function halton(i, b) {
@@ -208,6 +210,10 @@
 
       this.root = new T.Group();
       scene.add(this.root);
+      /* one small coloured light for a part that glows (a light stick, a signal light). It is always in the
+         scene, so switching it on never makes the materials build again; it rides on the glowing part. */
+      this.glow = new T.PointLight(0xffffff, 0, 70, 2);
+      scene.add(this.glow);
 
       this.center = new T.Vector3();
       this.sunDir = new T.Vector3(0, 1, 0);
@@ -222,11 +228,12 @@
       this.sel = '';
       this.hover = '';
 
-      this.theta = 0.5;
-      this.phi = 1.28;
+      this.home = HOME;
+      this.theta = HOME[0];
+      this.phi = HOME[1];
       this.zoom = 1;
-      this.thetaG = 0.5;
-      this.phiG = 1.28;
+      this.thetaG = HOME[0];
+      this.phiG = HOME[1];
       this.zoomG = 1;
       this.dist = 120;
       this.goalD = 120;
@@ -300,6 +307,8 @@
         const mesh = new T.Mesh(built.geos[key], mat);
         mesh.castShadow = cast !== false && !mat.userData.ghost;
         mesh.receiveShadow = !mat.userData.keep;
+        /* see-through layers are drawn in a fixed order: the tint of the glass, then its shine */
+        if (mat.userData.order) mesh.renderOrder = mat.userData.order;
         parent.add(mesh);
         out.push(mesh);
       });
@@ -307,24 +316,39 @@
       return out;
     }
 
-    /* printed or engraved text: a thin picture laid on a face */
+    /* printed or engraved text: a thin picture laid on a face. With s.wrap it bends around an upright
+       can of that radius (s.x, s.z is the middle line of the can, s.ang the way the text faces: 0 = front) */
     addMark(s, parent) {
       const T = this.T;
-      const mk = this.tex.mark(s.text, { font: s.font, box: s.box });
+      const mk = this.tex.mark(s.text, { font: s.font, box: s.box, heavy: s.heavy });
       const h = s.h || 0.5;
-      const geo = new T.PlaneGeometry(h * mk.aspect, h);
+      const e = 0.012;
+      const wd = h * mk.aspect;
+      let geo;
+      if (s.wrap) {
+        const R = s.wrap + e;
+        geo = new T.PlaneGeometry(wd, h, Math.max(6, Math.ceil(wd / R * 14)), 1);
+        const p = geo.attributes.position;
+        for (let i = 0; i < p.count; i += 1) {
+          const a = p.getX(i) / R;
+          p.setXYZ(i, Math.sin(a) * R, p.getY(i), Math.cos(a) * R);
+        }
+        geo.computeVertexNormals();
+      } else {
+        geo = new T.PlaneGeometry(wd, h);
+      }
       const mat = new T.MeshStandardMaterial({ map: mk.tex, color: s.c == null ? 0xb4b8bd : s.c, transparent: true, opacity: s.a == null ? 0.7 : s.a, depthWrite: false, roughness: 0.6, metalness: 0, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
       mat.userData.keep = true;
       mat.userData.ghost = true;
       mat.userData.mark = true;
       const mesh = new T.Mesh(geo, mat);
-      const e = 0.012;
-      if (s.side === 'l') { mesh.rotation.y = Math.PI; mesh.position.set(s.x, s.y, s.z - e); }
+      if (s.wrap) { mesh.rotation.y = (s.ang || 0) * RAD; mesh.position.set(s.x, s.y, s.z); }
+      else if (s.side === 'l') { mesh.rotation.y = Math.PI; mesh.position.set(s.x, s.y, s.z - e); }
       else if (s.side === 't') { mesh.rotation.x = -Math.PI / 2; mesh.position.set(s.x, s.y + e, s.z); }
       else if (s.side === 'f') { mesh.rotation.y = Math.PI / 2; mesh.position.set(s.x + e, s.y, s.z); }
       else mesh.position.set(s.x, s.y, s.z + e);
-      if (s.rot) mesh.rotateZ(s.rot * RAD);
-      mesh.renderOrder = 2;
+      if (s.rot && !s.wrap) mesh.rotateZ(s.rot * RAD);
+      mesh.renderOrder = s.order || 2;
       mesh.castShadow = false;
       mesh.receiveShadow = true;
       parent.add(mesh);
@@ -705,6 +729,7 @@
 
     /* ---------- the gun ---------- */
     strip(node) {
+      if (this.glow.parent === node.body) { this.scene.add(this.glow); this.glow.intensity = 0; }
       node.body.traverse((o) => {
         if (!o.isMesh) return;
         o.geometry.dispose();
@@ -712,6 +737,38 @@
       });
       node.body.clear();
       this.pick = this.pick.filter((m) => m.userData.node !== node.id);
+    }
+
+    /* put the glow light on the first part whose fitted option gives off light: opt.glow = { c, i, at, d } */
+    syncGlow() {
+      const g = this.glow;
+      const n = this.nodes.find((x) => x.opt && x.opt.glow && x.body.children.length);
+      if (!n) {
+        if (g.parent !== this.scene) this.scene.add(g);
+        g.intensity = 0;
+        return;
+      }
+      const q = n.opt.glow;
+      if (g.parent !== n.body) n.body.add(g);
+      g.color.set(q.c);
+      g.intensity = q.i;
+      g.distance = q.d || 70;
+      g.position.set(q.at[0], q.at[1], q.at[2]);
+    }
+
+    /* parts that light up together: in a row of separate things (a belt) the whole thing, else the one part */
+    mates(id) {
+      const n = id ? this.byId[id] : null;
+      if (!n) return [];
+      const g = n.def.grp;
+      return g == null ? [n] : this.nodes.filter((x) => x.def.grp === g);
+    }
+
+    same(node, id) {
+      if (!id) return false;
+      if (node.id === id) return true;
+      const b = this.byId[id];
+      return !!b && node.def.grp != null && b.def.grp === node.def.grp;
     }
 
     clear() {
@@ -741,8 +798,8 @@
         mesh.layers.enable(1);
         this.pick.push(mesh);
       });
-      if (node.id === this.sel) this.flag(node, 2, true);
-      if (node.id === this.hover) this.flag(node, 3, true);
+      if (this.same(node, this.sel)) this.flag(node, 2, true);
+      if (this.same(node, this.hover)) this.flag(node, 3, true);
       if (!this.fx) this.paint(node);
     }
 
@@ -774,12 +831,21 @@
       node.group.position.set(node.anchor.x + x, node.anchor.y + y, node.anchor.z + z);
     }
 
-    load(def, lo) {
+    /* finish (optional) is the colour finish to build with: guns and throwables each keep their own */
+    load(def, lo, finish) {
       const T = this.T;
       this.clear();
+      if (finish && GS.FINISH[finish]) this.mats.finish = finish;
       this.def = def;
       this.sel = '';
       this.hover = '';
+      /* a thing that lies flat brings its own starting view (def.view). The camera only moves there when the
+         starting view changes, so turning the model by hand carries over from one gun to the next. */
+      const home = def.view || HOME;
+      if (home[0] !== this.home[0] || home[1] !== this.home[1]) {
+        this.home = home;
+        this.resetView();
+      }
       def.nodes.forEach((nd, i) => {
         const node = { def: nd, id: nd.id, group: new T.Group(), body: new T.Group(), t: 0, target: 0, delay: 0, opt: null, anchor: new T.Vector3(), seed: ((i * 0.6180339 + 0.137) % 1) * 9 };
         node.group.add(node.body);
@@ -790,6 +856,8 @@
       });
       this.nodes.forEach((n) => this.buildNode(n, lo[n.id]));
       this.nodes.forEach((n) => { this.anchorOf(n); this.place(n); });
+      if (def.row) this.lineUp(def.gap == null ? 3 : def.gap);
+      this.syncGlow();
       const rb = this.restBox();
       if (!rb.isEmpty()) {
         this.center.set((rb.min.x + rb.max.x) / 2, 0, 0);
@@ -806,13 +874,39 @@
       this.metrics(rb);
     }
 
-    /* the size of the gun with every part in place */
-    restBox() {
+    /* A row of separate things (a belt of throwables; every part carries the number of its thing in def.grp):
+       stand them side by side on one line, each on its own lowest point. */
+    lineUp(gap) {
+      const list = [];
+      const count = this.nodes.reduce((m, n) => Math.max(m, (n.def.grp || 0) + 1), 0);
+      for (let g = 0; g < count; g += 1) {
+        const b = this.restBox(g);
+        if (!b.isEmpty()) list.push({ g: g, b: b });
+      }
+      let x = -(list.reduce((s, q) => s + (q.b.max.x - q.b.min.x), 0) + gap * Math.max(0, list.length - 1)) / 2;
+      list.forEach((q) => {
+        const dx = x - q.b.min.x;
+        const dy = -q.b.min.y;
+        const dz = -(q.b.min.z + q.b.max.z) / 2;
+        this.nodes.forEach((n) => {
+          if (n.def.grp !== q.g || n.def.host) return;
+          n.anchor.x += dx;
+          n.anchor.y += dy;
+          n.anchor.z += dz;
+          this.place(n);
+        });
+        x += (q.b.max.x - q.b.min.x) + gap;
+      });
+    }
+
+    /* the size of the gun with every part in place (grp: only the parts of that one thing in a row) */
+    restBox(grp) {
       const T = this.T;
       const box = new T.Box3();
       const tb = new T.Box3();
       const off = new T.Vector3();
       this.nodes.forEach((n) => {
+        if (grp != null && n.def.grp !== grp) return;
         off.set(0, 0, 0);
         let p = n;
         while (p) {
@@ -864,6 +958,7 @@
         if (n.def.host === nodeId) { this.anchorOf(n); this.place(n); }
       });
       if (node.def.out) { node.t = 1; node.delay = 0; this.place(node); }
+      this.syncGlow();
       this.boxDirty = true;
       this.shadowDirty = true;
       this.dirty = true;
@@ -873,30 +968,30 @@
     select(id) {
       const next = id || '';
       if (next === this.sel) return;
-      const old = this.byId[this.sel];
-      if (old) this.flag(old, 2, false);
+      const old = this.mates(this.sel);
+      old.forEach((n) => this.flag(n, 2, false));
       this.sel = next;
-      const cur = this.byId[next];
-      if (cur) this.flag(cur, 2, true);
+      const cur = this.mates(next);
+      cur.forEach((n) => this.flag(n, 2, true));
       this.maskDirty = true;
-      if (!this.fx) { if (old) this.paint(old); if (cur) this.paint(cur); this.dirty = true; }
+      if (!this.fx) { old.concat(cur).forEach((n) => this.paint(n)); this.dirty = true; }
     }
 
     setHover(id) {
       const next = id || '';
       if (next === this.hover) return;
-      const old = this.byId[this.hover];
-      if (old) this.flag(old, 3, false);
+      const old = this.mates(this.hover);
+      old.forEach((n) => this.flag(n, 3, false));
       this.hover = next;
-      const cur = this.byId[next];
-      if (cur) this.flag(cur, 3, true);
+      const cur = this.mates(next);
+      cur.forEach((n) => this.flag(n, 3, true));
       this.maskDirty = true;
-      if (!this.fx) { if (old) this.paint(old); if (cur) this.paint(cur); this.dirty = true; }
+      if (!this.fx) { old.concat(cur).forEach((n) => this.paint(n)); this.dirty = true; }
     }
 
     /* simple glow for browsers that cannot run the film pipeline */
     paint(node) {
-      const lvl = node.id === this.sel ? 2 : (node.id === this.hover ? 1 : 0);
+      const lvl = this.same(node, this.sel) ? 2 : (this.same(node, this.hover) ? 1 : 0);
       node.body.children.forEach((o) => {
         const m = o.material;
         if (!o.isMesh || m.userData.keep || !m.emissive) return;
@@ -929,9 +1024,11 @@
       const fh = Math.max(h * 0.3, h - ins.t - ins.b);
       const tv = Math.tan(this.cam.fov * RAD / 2);
       /* a small gun is not blown up to fill the picture: nothing is framed tighter than a 30 x 17 cm box,
-         so a pistol still looks like a pistol next to the tools on the bench */
-      const sx = Math.max(s.x, 30);
-      const sy = Math.max(s.y, 17);
+         so a pistol still looks like a pistol next to the tools on the bench. Hand-sized things (throwables)
+         bring their own, smaller box in def.frame. */
+      const fr = (this.def && this.def.frame) || [30, 17];
+      const sx = Math.max(s.x, fr[0]);
+      const sy = Math.max(s.y, fr[1]);
       /* a little air left and right; more above and below, where the title and the buttons sit */
       this.goalD = Math.max((sx / 2) / (tv * fw / h) * 1.17, (sy / 2) / (tv * fh / h) * 1.5) + s.z / 2 + 6;
       this.shiftXG = (w - fw) > 0 ? clamp((ins.l - ins.r) / 2, -(w - fw) / 2, (w - fw) / 2) : 0;
@@ -1007,16 +1104,16 @@
     zoomBy(f) { this.zoomG = clamp(this.zoomG * f, 0.28, 2.6); }
 
     resetView() {
-      const turns = Math.round((this.theta - 0.5) / TAU);
-      this.thetaG = 0.5 + turns * TAU;
-      this.phiG = 1.28;
+      const turns = Math.round((this.theta - this.home[0]) / TAU);
+      this.thetaG = this.home[0] + turns * TAU;
+      this.phiG = this.home[1];
       this.zoomG = 1;
     }
 
     /* named views: 'side', 'three', 'top', 'front', 'rear' */
     setView(name) {
       const turns = Math.round(this.theta / TAU) * TAU;
-      const v = { side: [0, 1.5], three: [0.5, 1.28], top: [0, 0.22], front: [1.25, 1.3], rear: [-1.3, 1.3], left: [Math.PI, 1.5] }[name];
+      const v = { side: [0, 1.5], three: this.home, top: [0, 0.22], front: [1.25, 1.3], rear: [-1.3, 1.3], left: [Math.PI, 1.5] }[name];
       if (!v) return;
       this.thetaG = turns + v[0];
       this.phiG = v[1];
