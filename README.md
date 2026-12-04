@@ -44,12 +44,12 @@ They are display models, like the guns: shapes to look at, change and take apart
 
 | | |
 |---|---|
-| [![The AM-50 heavy rifle under pink and blue neon light](pictures/small/02-heavy-rifle-night-neon.jpg)](pictures/02-heavy-rifle-night-neon.png) | [![The PH-45 pistol in gold under neon light](pictures/small/07-gold-pistol-night-neon.jpg)](pictures/07-gold-pistol-night-neon.png) |
-| [![The KR-7 service rifle with all its parts spread apart](pictures/small/05-service-rifle-parts-spread-studio.jpg)](pictures/05-service-rifle-parts-spread-studio.png) | [![The PS-02 pistol taken apart, with its parts floating above the frame](pictures/small/09-pistol-field-strip.jpg)](pictures/09-pistol-field-strip.png) |
+| [![The AM-50 heavy rifle under pink and blue neon light](pictures/small/02-heavy-rifle-night-neon.jpg)](pictures/02-heavy-rifle-night-neon.png) | [![The EP-08 pulse grenade glowing under neon light](pictures/small/11-pulse-grenade-night-neon.jpg)](pictures/11-pulse-grenade-night-neon.png) |
+| [![The PS-02 pistol taken apart, with its parts floating above the frame](pictures/small/09-pistol-field-strip.jpg)](pictures/09-pistol-field-strip.png) | [![The FR-01 frag grenade with a grooved body in golden hour light](pictures/small/16-frag-grenade-golden-hour.jpg)](pictures/16-frag-grenade-golden-hour.png) |
 | [![Four throwables standing in a row on the bench: a frag grenade, a smoke grenade, a flashbang and a molotov](pictures/small/10-throwables-belt-golden-hour.jpg)](pictures/10-throwables-belt-golden-hour.png) | [![Four glowing throwables under neon light: a sticky grenade, a pulse grenade, a sound decoy and a light stick](pictures/small/15-glow-belt-night-neon.jpg)](pictures/15-glow-belt-night-neon.png) |
 | [![The FI-04 molotov in clear glass with a red band](pictures/small/12-molotov-clear-glass-workshop.jpg)](pictures/12-molotov-clear-glass-workshop.png) | [![The ST-03 flashbang taken apart, with its parts floating one above the other](pictures/small/13-flashbang-taken-apart-studio.jpg)](pictures/13-flashbang-taken-apart-studio.png) |
 
-The pictures on this page are smaller copies, so the page loads fast. Click one to open it at full size. All 15 full-size pictures are in the `pictures` folder. They are renders from the page itself, 2400 x 1350 pixels each.
+The pictures on this page are smaller copies, so the page loads fast. Click one to open it at full size. All 16 full-size pictures are in the `pictures` folder. They are renders from the page itself, 2400 x 1350 pixels each.
 
 ## Run it
 
@@ -84,7 +84,7 @@ The other files:
 
 - `_runtime/` holds React and the small runtime that draws the page.
 - `canvas.json` is the design canvas record. It has one artboard, which points at `Main.dc.html`.
-- `pictures/` holds the full-size renders. `pictures/small/` holds the smaller copies this page shows.
+- `pictures/` holds the full-size renders. `pictures/small/` holds smaller copies made for this page.
 
 ### The page layout
 
