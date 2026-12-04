@@ -1,0 +1,1122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Steelwright</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<script>
+/* The 3D scripts, in the order they must run: the 3D library, the engine files, then one file per gun family.
+   They are loaded one after another, never side by side: a simple local server (python -m http.server)
+   refuses connections when many files are asked for at once, and one missing file means a missing gun class.
+   A file that fails is asked for again. The page waits for GS_LOAD.done before it starts the 3D view. */
+(function () {
+  var files = [
+    '8d8077a52ad58933647a2b2a6cfb51d9', 'gs-tex', 'gs-geo', 'gs-mat', 'gs-fx', 'gs-engine', 'gs-armory',
+    'gs-arm-pistols', 'gs-arm-rifles', 'gs-arm-service', 'gs-arm-smgs', 'gs-arm-shotguns', 'gs-arm-heavy'
+  ];
+  var state = window.GS_LOAD = { done: false, failed: '', total: files.length, loaded: 0 };
+  var at = 0;
+  var tries = 0;
+  function next() {
+    if (at >= files.length) { state.done = true; return; }
+    var s = document.createElement('script');
+    s.src = './assets/' + files[at] + '.js';
+    s.onload = function () { at += 1; tries = 0; state.loaded = at; next(); };
+    s.onerror = function () {
+      if (s.parentNode) s.parentNode.removeChild(s);
+      tries += 1;
+      if (tries > 4) { state.failed = files[at] + '.js'; return; }
+      setTimeout(next, 250 * tries);
+    };
+    document.head.appendChild(s);
+  }
+  next();
+})();
+</script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&amp;family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;background:#08090b}
+button{font:inherit;color:inherit;cursor:pointer}
+button:disabled{cursor:default}
+
+/* Note: the page runtime wraps every bound value in its own span element, so style by class or by direct child (>) only. */
+/* ---------- base ---------- */
+.gs-root{
+  --ink:#f4f5f7;
+  --ink2:rgba(236,239,245,.76);
+  --ink3:rgba(236,239,245,.56);
+  --line:rgba(255,255,255,.09);
+  --line2:rgba(255,255,255,.18);
+  --fill:rgba(255,255,255,.045);
+  --fill2:rgba(255,255,255,.09);
+  --glass:rgba(13,15,19,.72);
+  --good:#63e6be;
+  --bad:#ff9b7a;
+  --side:clamp(292px,23vw,340px);
+  --ui:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
+  --display:'Barlow Condensed','Arial Narrow','Segoe UI',system-ui,sans-serif;
+  box-sizing:border-box;height:100vh;min-height:680px;display:flex;flex-direction:column;
+  background:radial-gradient(1100px 420px at 50% -120px,#1c1f26 0%,#0d0e12 60%,#08090b 100%);
+  color:var(--ink);font-family:var(--ui);font-size:14px;line-height:1.45;
+  -webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
+}
+.gs-root *,.gs-root *::before,.gs-root *::after{box-sizing:border-box}
+.gs-root button:focus-visible,.gs-root input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.gs-root button{transition:background-color .16s ease,border-color .16s ease,color .16s ease,transform .16s ease,box-shadow .16s ease,opacity .16s ease}
+.gs-ic{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.gs-contents{display:contents}
+
+/* ---------- top bar ---------- */
+.gs-top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;padding:12px 16px 10px}
+.gs-brand{display:flex;align-items:center;gap:11px}
+.gs-logo{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:var(--acc);color:var(--acc-ink);box-shadow:0 8px 22px var(--acc-soft),inset 0 1px 0 rgba(255,255,255,.4)}
+.gs-logo .gs-ic{width:22px;height:22px;stroke-width:2}
+.gs-brand h1{margin:0;font:700 23px/1 var(--display);letter-spacing:.045em;text-transform:uppercase;color:#fff}
+.gs-brand p{margin:4px 0 0;font-size:11.5px;line-height:1;color:var(--ink3)}
+.gs-seg{display:flex;flex-wrap:wrap;gap:2px;padding:3px;border-radius:14px;background:var(--fill);border:1px solid var(--line)}
+.gs-tab{min-height:44px;padding:0 14px;display:inline-flex;align-items:center;gap:8px;border:0;border-radius:11px;background:transparent;color:var(--ink2);font-size:13.5px;font-weight:600;white-space:nowrap}
+.gs-tab:hover{background:var(--fill2);color:#fff}
+.gs-tab[aria-pressed="true"]{background:rgba(255,255,255,.13);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 1px 3px rgba(0,0,0,.45)}
+.gs-count{min-width:20px;padding:1px 6px;border-radius:999px;background:rgba(255,255,255,.08);color:var(--ink3);font-size:11px;font-weight:700;line-height:16px;text-align:center}
+.gs-tab[aria-pressed="true"] .gs-count{background:var(--acc);color:var(--acc-ink)}
+.gs-actions{margin-left:auto;display:flex;gap:8px}
+.gs-ghost{min-height:44px;padding:0 14px;display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;background:var(--fill);color:var(--ink);font-size:13px;font-weight:600;white-space:nowrap}
+.gs-ghost:hover{background:var(--fill2);border-color:var(--line2)}
+.gs-ghost[aria-pressed="true"]{background:var(--acc-soft);border-color:var(--acc-line);color:var(--acc)}
+.gs-guns{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 12px}
+.gs-gun{min-height:48px;padding:6px 14px 7px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;border:1px solid var(--line);border-radius:12px;background:var(--fill);color:var(--ink2);text-align:left}
+.gs-gun:hover{background:var(--fill2);border-color:var(--line2);color:#fff;transform:translateY(-1px)}
+.gs-gun[aria-pressed="true"]{background:var(--acc-soft);border-color:var(--acc-line);color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.gs-gun-code{font-size:10.5px;font-weight:700;letter-spacing:.09em;line-height:1.3;color:var(--ink3)}
+.gs-gun[aria-pressed="true"] .gs-gun-code{color:var(--acc)}
+.gs-gun-name{font-size:13.5px;font-weight:600;line-height:1.25}
+
+/* ---------- stage with floating panels ---------- */
+.gs-body{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:var(--side) minmax(0,1fr) var(--side);grid-template-rows:minmax(0,1fr);padding:0 12px 12px;--cover-l:var(--side);--cover-r:var(--side)}
+.gs-stage{grid-column:1 / -1;grid-row:1;position:relative;min-width:0;min-height:0;overflow:hidden;border-radius:18px;background:#050607;box-shadow:0 0 0 1px var(--line),0 30px 80px rgba(0,0,0,.55)}
+.gs-stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.gs-stage::before{content:'';position:absolute;left:0;right:0;top:0;height:170px;background:linear-gradient(rgba(4,5,7,.42),rgba(4,5,7,0));pointer-events:none;z-index:1}
+.gs-stage::after{content:'';position:absolute;left:0;right:0;bottom:0;height:120px;background:linear-gradient(rgba(4,5,7,0),rgba(4,5,7,.38));pointer-events:none;z-index:1}
+.gs-panel{grid-row:1;z-index:2;min-width:0;min-height:0;margin:12px;display:flex;flex-direction:column;overflow:hidden;border-radius:16px;background:var(--glass);border:1px solid var(--line);box-shadow:0 22px 60px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.07);-webkit-backdrop-filter:blur(26px) saturate(1.5) brightness(.86);backdrop-filter:blur(26px) saturate(1.5) brightness(.86)}
+.gs-left{grid-column:1;margin-right:0}
+.gs-right{grid-column:3;margin-left:0}
+.gs-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.2) transparent}
+.gs-scroll::-webkit-scrollbar{width:9px}
+.gs-scroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,.17);border-radius:9px;border:3px solid transparent;background-clip:padding-box}
+.gs-root[data-full="true"] .gs-panel{display:none}
+.gs-root[data-full="true"] .gs-body{--cover-l:0px;--cover-r:0px}
+
+/* ---------- panel pieces ---------- */
+.gs-mode{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:3px;margin:12px 12px 0;padding:3px;border-radius:14px;background:rgba(0,0,0,.3);border:1px solid var(--line)}
+.gs-mode button{min-height:44px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:11px;background:transparent;color:var(--ink2);font-size:13.5px;font-weight:600}
+.gs-mode button:hover{color:#fff;background:var(--fill)}
+.gs-mode button[aria-pressed="true"]{background:var(--acc);color:var(--acc-ink);box-shadow:0 8px 20px var(--acc-soft)}
+.gs-sec{padding:16px 14px;border-top:1px solid var(--line)}
+.gs-scroll > .gs-sec:first-child,.gs-scroll > .gs-contents:first-child > .gs-sec:first-child{border-top:0}
+.gs-h{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:0 0 11px}
+.gs-h h2{margin:0;font-size:11px;font-weight:700;letter-spacing:.11em;text-transform:uppercase;color:var(--ink3)}
+.gs-h > span{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink3)}
+.gs-dot{width:7px;height:7px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 3px var(--acc-soft)}
+
+.gs-slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.gs-slot{position:relative;min-height:62px;padding:8px 4px 7px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;border:1px solid var(--line);border-radius:12px;background:var(--fill);color:var(--ink2);text-align:center}
+.gs-slot-name{font-size:11.5px;font-weight:600;line-height:1.15;overflow-wrap:break-word}
+.gs-slot:hover{background:var(--fill2);border-color:var(--line2);color:#fff}
+.gs-slot[aria-pressed="true"]{background:var(--acc-soft);border-color:var(--acc-line);color:var(--acc)}
+.gs-slot[aria-pressed="true"] .gs-slot-name{color:#fff}
+.gs-slot .gs-dot{position:absolute;top:7px;right:7px;width:6px;height:6px;box-shadow:none}
+
+.gs-opts{display:flex;flex-direction:column;gap:8px}
+.gs-opt{position:relative;padding:12px 13px 11px;display:flex;flex-direction:column;align-items:stretch;gap:6px;border:1px solid var(--line);border-radius:14px;background:var(--fill);text-align:left}
+.gs-opt:hover{background:var(--fill2);border-color:var(--line2);transform:translateY(-1px)}
+.gs-opt[aria-pressed="true"]{background:var(--acc-soft);border-color:var(--acc-line)}
+.gs-opt-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.gs-opt-name{font-size:15px;font-weight:600;line-height:1.25;color:#fff}
+.gs-badge{flex:none;padding:2px 9px;border-radius:999px;border:1px solid var(--line2);font-size:11px;font-weight:600;line-height:16px;white-space:nowrap;color:var(--ink2)}
+.gs-opt:hover .gs-badge{color:#fff;border-color:rgba(255,255,255,.34)}
+.gs-opt[aria-pressed="true"] .gs-badge{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+.gs-opt-note{font-size:13px;line-height:1.45;color:var(--ink2)}
+.gs-pills{display:flex;flex-wrap:wrap;gap:5px;margin-top:1px}
+.gs-pill{padding:1px 8px;border-radius:7px;background:rgba(255,255,255,.07);font-size:11.5px;font-weight:600;line-height:18px;white-space:nowrap;color:var(--ink2)}
+.gs-pill[data-k="up"]{background:rgba(99,230,190,.13);color:var(--good)}
+.gs-pill[data-k="down"]{background:rgba(255,155,122,.13);color:var(--bad)}
+
+.gs-acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.gs-btn{min-height:44px;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--line2);border-radius:12px;background:var(--fill);color:var(--ink);font-size:13.5px;font-weight:600;text-align:center}
+.gs-btn:hover{background:var(--fill2);border-color:rgba(255,255,255,.3)}
+.gs-btn:disabled{opacity:.4}
+.gs-btn.gs-primary{background:var(--acc);border-color:var(--acc);color:var(--acc-ink);box-shadow:0 8px 22px var(--acc-soft)}
+.gs-btn.gs-primary:hover{filter:brightness(1.08)}
+.gs-btn.gs-primary:disabled{box-shadow:none;filter:none}
+.gs-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.gs-step{width:100%;min-height:56px;padding:8px 12px 8px 9px;display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-items:center;gap:10px;border:1px solid var(--line);border-radius:13px;background:var(--fill);text-align:left}
+.gs-step:hover{background:var(--fill2);border-color:var(--line2)}
+.gs-step[data-on="true"]{border-color:var(--acc-line);background:var(--acc-soft)}
+.gs-num{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.08);font-size:11.5px;font-weight:700;color:var(--ink2)}
+.gs-step[aria-pressed="true"] .gs-num{background:transparent;box-shadow:inset 0 0 0 1.5px var(--acc);color:var(--acc)}
+.gs-step-main{display:flex;flex-direction:column;gap:2px;min-width:0}
+.gs-step-name{font-size:14.5px;font-weight:600;line-height:1.25;color:#fff}
+.gs-step[aria-pressed="true"] .gs-step-name{color:var(--ink2)}
+.gs-step-status{font-size:12px;line-height:1.3;color:var(--ink3)}
+.gs-step[aria-pressed="true"] .gs-step-status{color:var(--acc)}
+.gs-step-act{padding:3px 10px;border-radius:999px;border:1px solid var(--line2);font-size:11.5px;font-weight:600;white-space:nowrap;color:var(--ink2)}
+.gs-step:hover .gs-step-act{color:#fff;border-color:rgba(255,255,255,.34)}
+.gs-step[data-lock="true"] .gs-step-act{opacity:.45}
+
+.gs-sel{display:flex;flex-direction:column;gap:10px}
+.gs-sel-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.gs-sel-top h3{margin:0;font:700 26px/1.02 var(--display);letter-spacing:.02em;text-transform:uppercase;color:#fff}
+.gs-status{flex:none;margin-top:3px;padding:2px 9px;border-radius:999px;background:var(--acc-soft);border:1px solid var(--acc-line);font-size:11px;font-weight:700;line-height:16px;white-space:nowrap;color:var(--acc)}
+.gs-status[data-off="true"]{background:transparent;border-color:var(--line2);color:var(--ink2)}
+.gs-sel-opt{font-size:14px;font-weight:600;color:var(--ink)}
+.gs-cap{display:block;margin:0 0 3px;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--ink3)}
+.gs-sel-note{margin:0;font-size:15px;line-height:1.5;color:var(--ink)}
+.gs-sel-w{font-size:12.5px;color:var(--ink3)}
+.gs-empty{margin:0;font-size:14px;line-height:1.55;color:var(--ink2)}
+
+.gs-field{display:flex;flex-direction:column;gap:8px}
+.gs-field + .gs-field{margin-top:14px}
+.gs-row{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.gs-lbl{font-size:14px;font-weight:500;color:var(--ink)}
+.gs-val{font-size:12.5px;color:var(--ink3)}
+.gs-swatches{display:grid;grid-template-columns:repeat(6,minmax(0,44px));justify-content:space-between;margin:0 -5px}
+.gs-swatch{width:100%;height:44px;padding:0;display:grid;place-items:center;border:0;border-radius:50%;background:transparent}
+.gs-swatch > span{width:30px;height:30px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22),0 2px 6px rgba(0,0,0,.5);transition:transform .16s ease,box-shadow .16s ease}
+.gs-swatch:hover > span{transform:scale(1.1)}
+.gs-swatch[aria-pressed="true"] > span{box-shadow:inset 0 0 0 1px rgba(255,255,255,.3),0 0 0 3px #111317,0 0 0 5px var(--acc)}
+.gs-range{-webkit-appearance:none;appearance:none;width:100%;height:44px;margin:0;padding:0;background:transparent;cursor:pointer;--v:0%}
+.gs-range::-webkit-slider-runnable-track{height:6px;border-radius:999px;background:linear-gradient(90deg,var(--acc) var(--v),rgba(255,255,255,.16) var(--v))}
+.gs-range::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:18px;height:18px;margin-top:-6px;border:0;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.55),0 0 0 4px var(--acc-soft)}
+.gs-range::-moz-range-track{height:6px;border-radius:999px;background:rgba(255,255,255,.16)}
+.gs-range::-moz-range-progress{height:6px;border-radius:999px;background:var(--acc)}
+.gs-range::-moz-range-thumb{width:18px;height:18px;border:0;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.55),0 0 0 4px var(--acc-soft)}
+.gs-field .gs-range{margin:-8px 0 -10px}
+.gs-looks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.gs-look{min-height:44px;padding:0 10px;display:flex;align-items:center;gap:9px;border:1px solid var(--line);border-radius:12px;background:var(--fill);color:var(--ink2);font-size:13px;font-weight:600;text-align:left}
+.gs-look:hover{background:var(--fill2);border-color:var(--line2);color:#fff}
+.gs-look[aria-pressed="true"]{background:var(--acc-soft);border-color:var(--acc-line);color:#fff}
+.gs-look > i{flex:none;width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25)}
+.gs-switch{width:100%;min-height:44px;margin-top:8px;padding:0;display:flex;align-items:center;gap:10px;border:0;background:transparent;text-align:left}
+.gs-switch .gs-lbl{flex:1}
+.gs-knob{position:relative;flex:none;width:42px;height:24px;border-radius:999px;background:rgba(255,255,255,.18);transition:background-color .18s ease}
+.gs-knob::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.5);transition:transform .18s ease}
+.gs-switch[aria-pressed="true"] .gs-knob{background:var(--acc)}
+.gs-switch[aria-pressed="true"] .gs-knob::after{transform:translateX(18px)}
+
+.gs-stats{display:flex;flex-direction:column;gap:12px}
+.gs-stat{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:baseline}
+.gs-stat-l{font-size:13.5px;font-weight:500;color:var(--ink)}
+.gs-stat-n{display:inline-flex;align-items:baseline;font-size:13.5px;font-weight:700;color:#fff}
+.gs-stat-n > i{font-style:normal;font-size:12px;font-weight:600}
+.gs-stat-n > i[data-k="up"]{margin-left:7px;color:var(--good)}
+.gs-stat-n > i[data-k="down"]{margin-left:7px;color:var(--bad)}
+.gs-bar{grid-column:1 / -1;position:relative;height:6px;border-radius:999px;background:rgba(255,255,255,.11)}
+.gs-bar-f{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:linear-gradient(90deg,rgba(255,255,255,.62),#fff)}
+.gs-bar-d{position:absolute;top:0;bottom:0;border-radius:0 999px 999px 0}
+.gs-bar-d[data-k="up"]{background:var(--good)}
+.gs-bar-d[data-k="down"]{background:repeating-linear-gradient(135deg,rgba(255,155,122,.9) 0 3px,rgba(255,155,122,.35) 3px 6px)}
+.gs-bar-m{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;border-radius:2px;background:rgba(236,239,245,.72)}
+.gs-key{width:2px;height:11px;border-radius:2px;background:rgba(236,239,245,.72)}
+
+.gs-sheet{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.gs-sheet li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;padding:8px 0;border-bottom:1px solid var(--line)}
+.gs-sheet li:first-child{padding-top:0}
+.gs-sheet-slot{font-size:13.5px;font-weight:500;color:var(--ink)}
+.gs-sheet-w{font-size:12.5px;text-align:right;color:var(--ink2)}
+.gs-sheet-name{grid-column:1 / -1;font-size:12.5px;color:var(--ink3)}
+.gs-total{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding-top:11px}
+.gs-total > span{font-size:13.5px;font-weight:600;color:#fff}
+.gs-total > b{font:700 22px/1 var(--display);letter-spacing:.02em;color:var(--acc)}
+.gs-prog{position:relative;height:8px;border-radius:999px;background:rgba(255,255,255,.11);overflow:hidden}
+.gs-prog > div{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:var(--acc);transition:width .3s ease}
+.gs-prog-t{display:block;margin-top:9px;font-size:13.5px;color:var(--ink)}
+
+/* ---------- slot drawings (used as masks, so they take the text colour) ---------- */
+.gs-si{flex:none;width:24px;height:24px;background-color:currentColor;-webkit-mask:var(--m) center / contain no-repeat;mask:var(--m) center / contain no-repeat}
+.gs-si[data-i="optic"]{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 9.5h3.5L8 10.7h8l1.5-1.2H21v5h-3.5L16 13.3H8l-1.5 1.2H3zM11 10.7V9h2v1.7M10.5 13.3v3M13.5 13.3v3M7.5 16.8h9'/%3E%3C/svg%3E")}
+.gs-si[data-i="sight"]{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 17h18M5 17v-6h1.6v2.6h2.8V11H11v6M17.5 17V8.5M16 11h3'/%3E%3C/svg%3E")}
+.gs-si[data-i="muzzle"]{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 10.5h5v3H2zM7 8.5h12.5A1.5 1.5 0 0 1 21 10v4a1.5 1.5 0 0 1-1.5 1.5H7zM10.5 11v2M14 11v2M17.5 11v2'/%3E%3C/svg%3E")}
+.gs-si[data-i="barrel"]{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 10.8h20v2.4H2zM7 10.8V8.5h3v2.3M18.5 9.8v4.4M20.5 9.8v4.4'/%3E%3C/svg%3E")}
+.gs-si[data-i="hguard"]{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8.5h18V16H5.5L3 13.5zM7 11.2h3M12 11.2h3M17 11.2h1.5M7 13.6h3M12 13.6h3'/%3E%3C/svg%3E")}
+.gs-si[data-i="under"]{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.5h16M9.5 6.5v2.2h5V6.5M10.3 8.7l-.9 9.6a1.4 1.4 0 0 0 1.4 1.5h2.4a1.4 1.4 0 0 0 1.4-1.5l-.9-9.6'/%3E%3C/svg%3E")}
+.gs-si[data-i="side"]{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 10h9v4H3zM12 9.2l3.5-1.7H17v9h-1.5L12 14.8M19.5 12H22M19.2 8.6l1.8-1.1M19.2 15.4l1.8 1.1'/%3E%3C/svg%3E")}
+.gs-si[data-i="mag"]{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7.5 3.5h7l3 15.3a1 1 0 0 1-1 1.2h-5.2a1 1 0 0 1-1-.8zM8.2 7.3h7'/%3E%3C/svg%3E")}
+.gs-si[data-i="stock"]{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 9.5H10.5L4.4 7.6A1 1 0 0 0 3 8.5V17a1 1 0 0 0 1.4.9L10.5 15H16l5-2.5zM10.5 9.5V15'/%3E%3C/svg%3E")}
+.gs-si[data-i="grip"]{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 5h9v3.5h-3.2l2 9.3a1.2 1.2 0 0 1-1.2 1.5h-3.4a1.2 1.2 0 0 1-1.2-.9L8 8.5z'/%3E%3C/svg%3E")}
+.gs-si[data-i="bipod"]{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 6h14M12 6v3M12 9L6.5 19.5M12 9l5.5 10.5M4.5 19.5h4M15.5 19.5h4'/%3E%3C/svg%3E")}
+.gs-si[data-i="rail"]{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 14h18v3H3zM5 14v-2.5h2.5V14M10.75 14v-2.5h2.5V14M16.5 14v-2.5H19V14'/%3E%3C/svg%3E")}
+.gs-si[data-i="slide"]{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8h17l1 2v4H3zM6 10.5h5M15.5 9.8v2.6M17.7 9.8v2.6'/%3E%3C/svg%3E")}
+.gs-si[data-i="body"]{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 9h18v5h-7l-1.5 4h-4l1-4H3z'/%3E%3C/svg%3E")}
+.gs-si[data-i="handle"]{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 16h16M7 16v-4.5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2V16'/%3E%3C/svg%3E")}
+.gs-si[data-i="box"]{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8.5h16V19H4zM4 12.5h16M9 5.5h6v3'/%3E%3C/svg%3E")}
+.gs-si[data-i="drum"]{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 12a7.5 7.5 0 1 0 15 0a7.5 7.5 0 1 0-15 0M10 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0'/%3E%3C/svg%3E")}
+.gs-si[data-i="shell"]{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 4h6v14a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2zM9 14.5h6'/%3E%3C/svg%3E")}
+.gs-si[data-i="part"]{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9zM9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0'/%3E%3C/svg%3E")}
+
+/* ---------- on top of the picture ---------- */
+.gs-title{position:absolute;z-index:2;top:20px;left:calc(var(--cover-l) + 22px);right:calc(var(--cover-r) + 22px);display:flex;flex-direction:column;align-items:flex-start;gap:5px;pointer-events:none;text-shadow:0 1px 12px rgba(0,0,0,.75)}
+.gs-chip{display:inline-flex;align-items:center;height:22px;padding:0 10px;border-radius:999px;background:rgba(6,7,9,.55);border:1px solid var(--acc-line);font-size:11.5px;font-weight:700;letter-spacing:.1em;color:var(--acc);text-shadow:none}
+.gs-title h2{margin:2px 0 0;font:700 clamp(32px,3.5vw,52px)/.95 var(--display);letter-spacing:.012em;text-transform:uppercase;color:#fff}
+.gs-spec{font-size:13px;font-weight:500;color:rgba(255,255,255,.9)}
+.gs-tip{font-size:12px;color:rgba(255,255,255,.66)}
+.gs-toasts{position:absolute;z-index:3;top:20px;right:calc(var(--cover-r) + 20px);width:min(300px,calc(100% - var(--cover-l) - var(--cover-r) - 40px));pointer-events:none}
+.gs-toast{padding:11px 14px;border-radius:14px;background:rgba(14,16,20,.86);border:1px solid var(--acc-line);box-shadow:0 16px 40px rgba(0,0,0,.5);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);font-size:14px;font-weight:500;line-height:1.4;color:#fff}
+.gs-error{position:absolute;z-index:3;left:50%;top:50%;transform:translate(-50%,-50%);width:80%;max-width:380px;padding:16px;border-radius:16px;background:rgba(14,16,20,.9);border:1px solid var(--bad);box-shadow:0 20px 50px rgba(0,0,0,.55);font-size:15px;line-height:1.4;text-align:center;color:#fff}
+.gs-dock{position:absolute;z-index:2;left:calc(var(--cover-l) + 14px);right:calc(var(--cover-r) + 14px);bottom:14px;display:flex;justify-content:center;pointer-events:none;container-type:inline-size}
+.gs-dock-in{pointer-events:auto;max-width:100%;padding:5px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 6px;border-radius:18px;background:var(--glass);border:1px solid var(--line);box-shadow:0 18px 44px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.07);-webkit-backdrop-filter:blur(24px) saturate(1.5) brightness(.86);backdrop-filter:blur(24px) saturate(1.5) brightness(.86)}
+.gs-spread{flex:1 1 230px;min-width:0;min-height:44px;padding:0 10px 0 12px;display:flex;align-items:center;gap:10px}
+.gs-spread .gs-lbl{font-size:13px;font-weight:600;white-space:nowrap}
+.gs-spread .gs-range{flex:1;min-width:70px}
+.gs-spread .gs-val{min-width:36px;text-align:right;font-weight:600;color:var(--ink)}
+.gs-sep{width:1px;height:24px;background:var(--line2)}
+.gs-group{display:flex;gap:2px}
+.gs-dbtn{min-width:44px;min-height:44px;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;border-radius:13px;background:transparent;color:var(--ink);font-size:13px;font-weight:600;white-space:nowrap}
+.gs-dbtn:hover{background:var(--fill2)}
+.gs-dbtn[aria-pressed="true"]{background:var(--acc-soft);color:var(--acc)}
+.gs-dbtn.gs-sq{padding:0}
+@container (max-width:700px){
+  .gs-spread{flex-basis:100%}
+  .gs-sep{display:none}
+}
+@container (max-width:420px){
+  .gs-auto-t{display:none}
+  .gs-dbtn{padding:0 9px}
+}
+
+/* ---------- smaller windows ---------- */
+@media (hover:hover) and (pointer:fine){
+  .gs-tab{min-height:40px}
+  .gs-ghost{min-height:40px}
+}
+@media (max-width:1320px){
+  .gs-brand p{display:none}
+  .gs-ghost > span{display:none}
+  .gs-ghost{padding:0;width:44px;justify-content:center}
+}
+@media (max-width:1199px){
+  .gs-root{height:auto;min-height:100vh}
+  .gs-body{--side:316px;grid-template-columns:var(--side) minmax(0,1fr);grid-template-rows:clamp(540px,calc(100vh - 148px),920px) auto;row-gap:12px;--cover-r:0px}
+  .gs-left{grid-column:1;grid-row:1}
+  .gs-right{grid-column:1 / -1;grid-row:2;margin:0;overflow:visible;border:0;border-radius:0;background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+  .gs-count{display:none}
+  .gs-right .gs-scroll{overflow:visible;column-width:280px;column-gap:12px}
+  .gs-right .gs-sec,.gs-right .gs-scroll > .gs-sec:first-child{break-inside:avoid;margin:0 0 12px;border:1px solid var(--line);border-radius:16px;background:rgba(255,255,255,.035)}
+}
+@media (max-width:1000px){
+  .gs-tab{padding:0 11px}
+}
+@media (max-width:719px){
+  /* phone: name and the two buttons on one line, then the classes and the guns as two strips you swipe sideways */
+  .gs-top{padding:10px 12px 8px}
+  .gs-brand{order:1}
+  .gs-actions{order:2}
+  .gs-seg{order:3;flex:1 1 100%;min-width:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .gs-seg::-webkit-scrollbar{display:none}
+  .gs-tab{flex:0 0 auto}
+  .gs-guns{padding:0 12px 10px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;scroll-padding:0 12px}
+  .gs-guns::-webkit-scrollbar{display:none}
+  .gs-gun{flex:0 0 auto}
+  .gs-body{grid-template-columns:minmax(0,1fr);grid-template-rows:clamp(360px,60vh,640px) auto auto;--cover-l:0px}
+  .gs-left{grid-column:1;grid-row:2;margin:0}
+  .gs-left .gs-scroll{overflow:visible}
+  .gs-right{grid-row:3}
+  .gs-title{top:14px}
+  .gs-title h2{font-size:30px}
+  .gs-tip{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  .gs-root *,.gs-root *::before,.gs-root *::after{transition:none !important}
+}
+</style>
+</helmet>
+<div class="gs-root" data-full="{{ full }}" style="--acc: {{ accent }}; --acc-soft: {{ accentSoft }}; --acc-line: {{ accentLine }}; --acc-ink: {{ accentInk }}">
+
+<header>
+<div class="gs-top">
+<div class="gs-brand">
+<span class="gs-logo" aria-hidden="true"><svg class="gs-ic" viewBox="0 0 24 24"><path d="M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4z"></path><circle cx="12" cy="12" r="3.1"></circle></svg></span>
+<div>
+<h1>Steelwright</h1>
+<p>Take apart · Put together · Fit parts</p>
+</div>
+</div>
+<nav aria-label="Weapon class" class="gs-seg">
+<sc-for list="{{ classes }}" as="c" hint-placeholder-count="6">
+<button type="button" class="gs-tab" onClick="{{ c.pick }}" aria-pressed="{{ c.active }}"><span>{{ c.label }}</span><span class="gs-count">{{ c.count }}</span></button>
+</sc-for>
+</nav>
+<div class="gs-actions">
+<button type="button" class="gs-ghost" onClick="{{ toggleFull }}" aria-pressed="{{ full }}" aria-label="Full view" title="Hide the side panels and show only the picture"><svg class="gs-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"></path></svg><span>Full view</span></button>
+<button type="button" class="gs-ghost" onClick="{{ saveShot }}" aria-label="Save picture" title="Save the picture as a PNG file"><svg class="gs-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.6-2.5h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"></path><circle cx="12" cy="13.2" r="3.4"></circle></svg><span>Save picture</span></button>
+</div>
+</div>
+<nav aria-label="Weapon" class="gs-guns">
+<sc-for list="{{ weapons }}" as="w" hint-placeholder-count="4">
+<button type="button" class="gs-gun" onClick="{{ w.pick }}" aria-pressed="{{ w.active }}">
+<span class="gs-gun-code">{{ w.code }}</span>
+<span class="gs-gun-name">{{ w.label }}</span>
+</button>
+</sc-for>
+</nav>
+</header>
+
+<div class="gs-body">
+
+<aside aria-label="Parts and steps" class="gs-panel gs-left" data-gs-cover="left">
+<div role="group" aria-label="Mode" class="gs-mode">
+<button type="button" onClick="{{ goBuild }}" aria-pressed="{{ isBuild }}"><svg class="gs-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m4 0h3M4 17h3m4 0h9"></path><circle cx="15" cy="7" r="2"></circle><circle cx="9" cy="17" r="2"></circle></svg>Customize</button>
+<button type="button" onClick="{{ goStrip }}" aria-pressed="{{ isStrip }}"><svg class="gs-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l9 4.7-9 4.7-9-4.7zM3 12.1l9 4.7 9-4.7M3 16.5l9 4.7 9-4.7"></path></svg>Field strip</button>
+</div>
+<div class="gs-scroll">
+<sc-if value="{{ isBuild }}" hint-placeholder-val="{{ true }}">
+<div class="gs-contents">
+<section class="gs-sec">
+<div class="gs-h"><h2>Slots</h2><span><i class="gs-dot" aria-hidden="true"></i>changed part</span></div>
+<div class="gs-slots">
+<sc-for list="{{ slots }}" as="sl" hint-placeholder-count="8">
+<button type="button" class="gs-slot" onClick="{{ sl.pick }}" aria-pressed="{{ sl.active }}" aria-label="{{ sl.aria }}" title="{{ sl.current }}">
+<i class="gs-si" data-i="{{ sl.icon }}" aria-hidden="true"></i>
+<span class="gs-slot-name">{{ sl.name }}</span>
+<sc-if value="{{ sl.changed }}" hint-placeholder-val="{{ false }}"><i class="gs-dot" aria-hidden="true"></i></sc-if>
+</button>
+</sc-for>
+</div>
+</section>
+<section class="gs-sec">
+<div class="gs-h"><h2>{{ catalogTitle }}</h2><span>{{ catalogCount }}</span></div>
+<div class="gs-opts">
+<sc-for list="{{ catalog }}" as="op" hint-placeholder-count="3">
+<button type="button" class="gs-opt" onClick="{{ op.pick }}" aria-pressed="{{ op.installed }}">
+<span class="gs-opt-top"><span class="gs-opt-name">{{ op.name }}</span><span class="gs-badge">{{ op.tag }}</span></span>
+<span class="gs-opt-note">{{ op.note }}</span>
+<span class="gs-pills"><span class="gs-pill">{{ op.weight }}</span><sc-for list="{{ op.fx }}" as="f" hint-placeholder-count="2"><span class="gs-pill" data-k="{{ f.k }}">{{ f.t }}</span></sc-for></span>
+</button>
+</sc-for>
+</div>
+</section>
+</div>
+</sc-if>
+<sc-if value="{{ isStrip }}" hint-placeholder-val="{{ false }}">
+<div class="gs-contents">
+<section class="gs-sec">
+<div class="gs-h"><h2>Field strip</h2><span>{{ progressShort }}</span></div>
+<div class="gs-acts">
+<button type="button" class="gs-btn gs-primary" onClick="{{ stripNext }}" disabled="{{ noNext }}">Take off next</button>
+<button type="button" class="gs-btn" onClick="{{ stripPrev }}" disabled="{{ noPrev }}">Put back last</button>
+<button type="button" class="gs-btn" onClick="{{ stripAll }}">Take all apart</button>
+<button type="button" class="gs-btn" onClick="{{ assembleAll }}">Build it all</button>
+</div>
+</section>
+<section class="gs-sec">
+<div class="gs-h"><h2>Order of parts</h2></div>
+<ol class="gs-steps">
+<sc-for list="{{ steps }}" as="stp" hint-placeholder-count="7">
+<li>
+<button type="button" class="gs-step" onClick="{{ stp.toggle }}" aria-pressed="{{ stp.off }}" data-on="{{ stp.sel }}" data-lock="{{ stp.locked }}">
+<span class="gs-num">{{ stp.n }}</span>
+<span class="gs-step-main">
+<span class="gs-step-name">{{ stp.name }}</span>
+<span class="gs-step-status">{{ stp.status }}</span>
+</span>
+<span class="gs-step-act">{{ stp.action }}</span>
+</button>
+</li>
+</sc-for>
+</ol>
+</section>
+</div>
+</sc-if>
+</div>
+</aside>
+
+<main class="gs-stage">
+<canvas ref="{{ stageRef }}" data-gs-stage="1" role="img" aria-label="{{ stageLabel }}"></canvas>
+<div class="gs-title">
+<span class="gs-chip">{{ weaponCode }}</span>
+<h2>{{ weaponLabel }}</h2>
+<span class="gs-spec">{{ weaponSpec }}</span>
+<span class="gs-spec">{{ weaponMeta }}</span>
+<span class="gs-tip">Drag to turn · Scroll to zoom · Click a part</span>
+</div>
+<div aria-live="polite" class="gs-toasts">
+<sc-if value="{{ hasHint }}" hint-placeholder-val="{{ false }}">
+<div class="gs-toast">{{ hint }}</div>
+</sc-if>
+</div>
+<sc-if value="{{ hasErr }}" hint-placeholder-val="{{ false }}">
+<div role="alert" class="gs-error">{{ err }}</div>
+</sc-if>
+<div class="gs-dock">
+<div class="gs-dock-in">
+<label class="gs-spread">
+<span class="gs-lbl">Spread parts</span>
+<input class="gs-range" type="range" min="0" max="100" step="1" value="{{ explodePct }}" onChange="{{ onExplode }}" style="--v: {{ explodeText }}">
+<span class="gs-val">{{ explodeText }}</span>
+</label>
+<span class="gs-sep" aria-hidden="true"></span>
+<div role="group" aria-label="View" class="gs-group">
+<sc-for list="{{ views }}" as="vw" hint-placeholder-count="3">
+<button type="button" class="gs-dbtn" onClick="{{ vw.pick }}">{{ vw.label }}</button>
+</sc-for>
+</div>
+<span class="gs-sep" aria-hidden="true"></span>
+<div role="group" aria-label="Zoom" class="gs-group">
+<button type="button" class="gs-dbtn gs-sq" onClick="{{ zoomOut }}" aria-label="Zoom out"><svg class="gs-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+<button type="button" class="gs-dbtn gs-sq" onClick="{{ zoomIn }}" aria-label="Zoom in"><svg class="gs-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+</div>
+<span class="gs-sep" aria-hidden="true"></span>
+<button type="button" class="gs-dbtn" onClick="{{ toggleSpin }}" aria-pressed="{{ spinOn }}" aria-label="Auto-turn" title="Turn the gun slowly by itself"><svg class="gs-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 3.8v4.6h-4.6"></path></svg><span class="gs-auto-t">Auto-turn</span></button>
+</div>
+</div>
+</main>
+
+<aside aria-label="Part details" class="gs-panel gs-right" data-gs-cover="right">
+<div class="gs-scroll">
+<section class="gs-sec">
+<div class="gs-h"><h2>Selected part</h2></div>
+<sc-if value="{{ sel.has }}" hint-placeholder-val="{{ false }}">
+<div class="gs-sel">
+<div class="gs-sel-top">
+<h3>{{ sel.name }}</h3>
+<span class="gs-status" data-off="{{ sel.off }}">{{ sel.status }}</span>
+</div>
+<sc-if value="{{ sel.hasOption }}" hint-placeholder-val="{{ false }}">
+<div class="gs-sel-opt">{{ sel.option }}</div>
+</sc-if>
+<div>
+<span class="gs-cap">What it helps with</span>
+<p class="gs-sel-note">{{ sel.note }}</p>
+</div>
+<div class="gs-sel-w">{{ sel.weight }}</div>
+<sc-if value="{{ sel.canAct }}" hint-placeholder-val="{{ false }}">
+<button type="button" class="gs-btn gs-primary" onClick="{{ sel.act }}">{{ sel.actionLabel }}</button>
+</sc-if>
+</div>
+</sc-if>
+<sc-if value="{{ sel.none }}" hint-placeholder-val="{{ true }}">
+<p class="gs-empty">Click any part on the model, or pick one from the list. You will see in simple words what that part helps with.</p>
+</sc-if>
+</section>
+
+<section class="gs-sec">
+<div class="gs-h"><h2>Finish and light</h2></div>
+<div class="gs-field">
+<span class="gs-row"><span class="gs-lbl">Colour</span><span class="gs-val">{{ finishName }}</span></span>
+<div role="group" aria-label="Colour" class="gs-swatches">
+<sc-for list="{{ finishes }}" as="fi" hint-placeholder-count="6">
+<button type="button" class="gs-swatch" onClick="{{ fi.pick }}" aria-pressed="{{ fi.active }}" aria-label="{{ fi.label }}" title="{{ fi.label }}"><span style="background: {{ fi.swatch }}"></span></button>
+</sc-for>
+</div>
+</div>
+<label class="gs-field">
+<span class="gs-row"><span class="gs-lbl">Wear</span><span class="gs-val">{{ wearText }}</span></span>
+<input class="gs-range" type="range" min="0" max="100" step="1" value="{{ wearPct }}" onChange="{{ onWear }}" style="--v: {{ wearFill }}">
+</label>
+<div class="gs-field">
+<span class="gs-lbl">Light</span>
+<div role="group" aria-label="Light" class="gs-looks">
+<sc-for list="{{ looks }}" as="lk" hint-placeholder-count="4">
+<button type="button" class="gs-look" onClick="{{ lk.pick }}" aria-pressed="{{ lk.active }}"><i aria-hidden="true" style="background: {{ lk.dot }}"></i>{{ lk.label }}</button>
+</sc-for>
+</div>
+</div>
+<button type="button" class="gs-switch" onClick="{{ toggleDof }}" aria-pressed="{{ dofOn }}">
+<span class="gs-lbl">Camera blur</span>
+<span class="gs-val">{{ dofText }}</span>
+<span class="gs-knob" aria-hidden="true"></span>
+</button>
+</section>
+
+<sc-if value="{{ isBuild }}" hint-placeholder-val="{{ true }}">
+<div class="gs-contents">
+<section class="gs-sec">
+<div class="gs-h"><h2>Stats</h2><span><i class="gs-key" aria-hidden="true"></i>with no add-ons</span></div>
+<div class="gs-stats">
+<sc-for list="{{ stats }}" as="st" hint-placeholder-count="5">
+<div class="gs-stat">
+<span class="gs-stat-l">{{ st.label }}</span>
+<span class="gs-stat-n">{{ st.value }}<i data-k="{{ st.k }}">{{ st.delta }}</i></span>
+<div class="gs-bar" aria-hidden="true">
+<div class="gs-bar-f" style="width: {{ st.w0 }}"></div>
+<div class="gs-bar-d" data-k="{{ st.k }}" style="left: {{ st.w0 }}; width: {{ st.dw }}"></div>
+<div class="gs-bar-m" style="left: {{ st.b }}"></div>
+</div>
+</div>
+</sc-for>
+</div>
+</section>
+<section class="gs-sec">
+<div class="gs-h"><h2>Build sheet</h2></div>
+<ul class="gs-sheet">
+<sc-for list="{{ summary }}" as="row" hint-placeholder-count="8">
+<li>
+<span class="gs-sheet-slot">{{ row.slot }}</span>
+<span class="gs-sheet-w">{{ row.weight }}</span>
+<span class="gs-sheet-name">{{ row.name }}</span>
+</li>
+</sc-for>
+</ul>
+<div class="gs-total">
+<span>{{ partCountText }}</span>
+<b>{{ totalWeight }}</b>
+</div>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{ isStrip }}" hint-placeholder-val="{{ false }}">
+<div class="gs-contents">
+<section class="gs-sec">
+<div class="gs-h"><h2>Progress</h2></div>
+<div class="gs-prog" aria-hidden="true"><div style="width: {{ progressW }}"></div></div>
+<span class="gs-prog-t">{{ progressText }}</span>
+</section>
+<section class="gs-sec">
+<div class="gs-h"><h2>How it works</h2></div>
+<p class="gs-empty">Parts come off in a set order. A locked part tells you which part must come off first. Putting the gun back together goes the other way round.</p>
+</section>
+</div>
+</sc-if>
+</div>
+</aside>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#ffb000","options":["#ffb000","#8ecbff","#b6f24a"]},"outlines":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  ui() {
+    return Object.assign({ weapon: 'carbine', mode: 'build', slot: '', selected: '', explode: 0, loadouts: {}, removed: {}, hint: '', spin: false, err: '', look: 'golden', finish: 'black', wear: 0.28, dof: true, len: 0, lastOf: {}, full: false, ready: false }, this.state || {});
+  }
+
+  /* the 3D scripts arrive one after another (see the loader in the head); nothing of theirs is used
+     before the last one has run */
+  lib() {
+    if (typeof window === 'undefined' || !window.GS) return null;
+    const L = window.GS_LOAD;
+    return !L || L.done ? window.GS : null;
+  }
+
+  /* ---------- weapon data lives in assets/gs-armory.js ---------- */
+  defs() {
+    const G = this.lib();
+    const A = G ? G.ARMORY : null;
+    if (A) return A;
+    if (!this._blank) {
+      const w = { id: 'carbine', cls: 'rifle', code: '—', label: 'Loading', spec: '', base: { dmg: 0, rng: 0, acc: 0, ctl: 0, mob: 0 }, slots: [], strip: [], nodes: [], byId: {} };
+      this._blank = { order: ['carbine'], byId: { carbine: w }, classes: [{ id: 'rifle', label: 'Rifles' }] };
+    }
+    return this._blank;
+  }
+
+  /* ---------- state helpers ---------- */
+  loadout(wid, s) {
+    const def = this.defs().byId[wid];
+    const saved = (s.loadouts && s.loadouts[wid]) || {};
+    const out = {};
+    def.nodes.forEach((nd) => { out[nd.id] = saved[nd.id] || nd.dflt || nd.options[0].id; });
+    return out;
+  }
+
+  optionOf(def, lo, id) {
+    const nd = def.byId[id];
+    return nd.options.find((o) => o.id === lo[id]) || nd.options[0];
+  }
+
+  blockers(def, lo, rem, id) {
+    const here = (x) => !this.optionOf(def, lo, x).empty;
+    const nd = def.byId[id];
+    if (!rem[id]) return (nd.needs || []).filter((x) => here(x) && !rem[x]);
+    return def.nodes.filter((o) => (o.needs || []).indexOf(id) >= 0 && here(o.id) && rem[o.id]).map((o) => o.id);
+  }
+
+  weaponDef(s) {
+    const D = this.defs();
+    return D.byId[s.weapon] || D.byId[D.order[0]];
+  }
+
+  /* ---------- lifecycle ---------- */
+  componentDidMount() { this.boot(); }
+  componentDidUpdate() { this.syncInsets(); }
+  componentWillUnmount() { this.teardown(); }
+
+  /* The side panels float on top of the picture. Tell the 3D scene how much of each side they
+     cover, so the gun is framed in the free middle and not hidden under a panel. */
+  syncInsets() {
+    const eng = this._eng;
+    const c = this._stage;
+    if (!eng || !c || !eng.setInsets || typeof document === 'undefined') return;
+    const r = c.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    let left = 0;
+    let right = 0;
+    document.querySelectorAll('[data-gs-cover]').forEach((el) => {
+      const e = el.getBoundingClientRect();
+      if (!e.width || !e.height) return;
+      if (e.right <= r.left || e.left >= r.right || e.bottom <= r.top + 8 || e.top >= r.bottom - 8) return;
+      if (el.getAttribute('data-gs-cover') === 'left') left = Math.max(left, e.right - r.left);
+      else right = Math.max(right, r.right - e.left);
+    });
+    eng.setInsets(Math.round(left), Math.round(right), 0, 0);
+  }
+
+  watchLayout() {
+    if (typeof window === 'undefined') return;
+    if (!this._onWin) {
+      this._onWin = () => this.syncInsets();
+      window.addEventListener('resize', this._onWin);
+    }
+    if (!this._ro && typeof ResizeObserver !== 'undefined') {
+      this._ro = new ResizeObserver(() => this.syncInsets());
+      if (this._stage) this._ro.observe(this._stage);
+      document.querySelectorAll('[data-gs-cover]').forEach((el) => this._ro.observe(el));
+    }
+    this.syncInsets();
+  }
+
+  boot() {
+    this._dead = false;
+    if (this._booting || this._eng) return;
+    this._booting = true;
+    let tries = 0;
+    const attempt = () => {
+      if (this._dead) { this._booting = false; return; }
+      const L = window.GS_LOAD;
+      if (L && L.failed) {
+        this._booting = false;
+        this.setState({ err: 'The file ' + L.failed + ' did not load. Check that the local server is still running, then reload the page.' });
+        return;
+      }
+      const T = window.THREE;
+      const GS = this.lib();
+      const canvas = this._stage || document.querySelector('canvas[data-gs-stage]');
+      if (T && GS && GS.Engine && GS.ARMORY && canvas) {
+        this._booting = false;
+        try {
+          const s = this.ui();
+          const p = this.props || {};
+          const eng = new GS.Engine(T, canvas, {
+            accent: p.accent || '#ffb000',
+            outlines: p.outlines === true,
+            dof: s.dof !== false,
+            look: s.look,
+            finish: s.finish,
+            wear: s.wear,
+            onPick: (id) => this.selectNode(id),
+            onMetrics: (m) => {
+              const len = Math.round(m.len);
+              if (len !== this.ui().len) this.setState({ len: len });
+            }
+          });
+          this._eng = eng;
+          this.watchLayout();
+          const def = this.weaponDef(s);
+          eng.setSpin(!!s.spin);
+          eng.load(def, this.loadout(def.id, s));
+          eng.setTargets((s.removed && s.removed[def.id]) || {}, s.explode, '', true);
+          eng.select(s.selected || '');
+          /* draw the page again now that the gun list is here */
+          this.setState({ err: '', ready: true });
+        } catch (e) {
+          this._eng = null;
+          this.setState({ err: 'The 3D view could not start. ' + (e && e.message ? e.message : '') });
+        }
+        return;
+      }
+      /* while the scripts are still arriving, keep waiting; the count starts once they are all here */
+      if (!L || L.done) tries += 1;
+      if (tries > 150) {
+        this._booting = false;
+        this.setState({ err: T ? 'The 3D view could not find its parts. Reload the page to try again.' : 'The 3D library did not load. Reload the page to try again.' });
+        return;
+      }
+      this._bootTimer = setTimeout(attempt, 100);
+    };
+    attempt();
+  }
+
+  teardown() {
+    this._dead = true;
+    clearTimeout(this._bootTimer);
+    if (this._ro) this._ro.disconnect();
+    this._ro = null;
+    if (this._onWin && typeof window !== 'undefined') window.removeEventListener('resize', this._onWin);
+    this._onWin = null;
+    if (this._eng) this._eng.dispose();
+    this._eng = null;
+    this._booting = false;
+  }
+
+  /* ---------- actions ---------- */
+  selectNode(id) {
+    const s = this.ui();
+    const def = this.weaponDef(s);
+    const nd = id ? def.byId[id] : null;
+    const patch = { selected: id || '', hint: '' };
+    if (nd && s.mode !== 'strip' && nd.options.length > 1) patch.slot = id;
+    this.setState(patch);
+    if (this._eng) this._eng.select(id || '');
+  }
+
+  pickWeapon(id) {
+    const s = this.ui();
+    const D = this.defs();
+    if (id === s.weapon || !D.byId[id]) return;
+    const patch = { weapon: id, slot: '', selected: '', hint: '', lastOf: Object.assign({}, s.lastOf, { [D.byId[id].cls]: id }) };
+    this.setState(patch);
+    const eng = this._eng;
+    if (eng) {
+      const next = Object.assign({}, s, patch);
+      eng.load(D.byId[id], this.loadout(id, next));
+      eng.setTargets((next.removed && next.removed[id]) || {}, next.explode, '', true);
+    }
+  }
+
+  pickClass(cls) {
+    const s = this.ui();
+    const D = this.defs();
+    if (D.byId[s.weapon] && D.byId[s.weapon].cls === cls) return;
+    const last = s.lastOf && s.lastOf[cls];
+    const id = last && D.byId[last] ? last : D.order.find((x) => D.byId[x].cls === cls);
+    if (id) this.pickWeapon(id);
+  }
+
+  setMode(mode) {
+    const s = this.ui();
+    if (mode === s.mode) return;
+    const patch = { mode: mode, hint: '' };
+    if (mode === 'build') patch.removed = Object.assign({}, s.removed, { [s.weapon]: {} });
+    this.setState(patch);
+    const next = Object.assign({}, s, patch);
+    if (this._eng) this._eng.setTargets((next.removed && next.removed[s.weapon]) || {}, next.explode, 'in', false);
+  }
+
+  openSlot(id) {
+    this.setState({ slot: id, selected: id, hint: '' });
+    if (this._eng) this._eng.select(id);
+  }
+
+  install(nodeId, optId) {
+    const s = this.ui();
+    const cur = this.loadout(s.weapon, s);
+    const eng = this._eng;
+    if (cur[nodeId] === optId) {
+      this.setState({ selected: nodeId, hint: '' });
+      if (eng) eng.select(nodeId);
+      return;
+    }
+    const mine = Object.assign({}, cur, { [nodeId]: optId });
+    this.setState({ loadouts: Object.assign({}, s.loadouts, { [s.weapon]: mine }), selected: nodeId, hint: '' });
+    if (!eng) return;
+    eng.rebuild(nodeId, optId);
+    eng.select(nodeId);
+  }
+
+  toggleNode(id) {
+    const s = this.ui();
+    const def = this.weaponDef(s);
+    const lo = this.loadout(s.weapon, s);
+    const rem = Object.assign({}, (s.removed && s.removed[s.weapon]) || {});
+    const block = this.blockers(def, lo, rem, id);
+    const eng = this._eng;
+    if (block.length) {
+      const list = block.map((x) => def.byId[x].name.toLowerCase()).join(' and the ');
+      this.setState({ selected: id, hint: rem[id] ? 'Put back the ' + list + ' first.' : 'Take off the ' + list + ' first.' });
+      if (eng) eng.select(id);
+      return;
+    }
+    if (rem[id]) delete rem[id]; else rem[id] = true;
+    this.setState({ removed: Object.assign({}, s.removed, { [s.weapon]: rem }), selected: id, hint: '' });
+    if (eng) {
+      eng.select(id);
+      eng.setTargets(rem, s.explode, '', false);
+    }
+  }
+
+  stripStep(dir) {
+    const s = this.ui();
+    const def = this.weaponDef(s);
+    const lo = this.loadout(s.weapon, s);
+    const rem = (s.removed && s.removed[s.weapon]) || {};
+    const ids = def.strip.filter((x) => !this.optionOf(def, lo, x).empty);
+    const pool = dir > 0 ? ids : ids.slice().reverse();
+    const id = pool.find((x) => (dir > 0 ? !rem[x] : !!rem[x]) && this.blockers(def, lo, rem, x).length === 0);
+    if (id) this.toggleNode(id);
+  }
+
+  stripAll(all) {
+    const s = this.ui();
+    const def = this.weaponDef(s);
+    const lo = this.loadout(s.weapon, s);
+    const rem = {};
+    if (all) def.strip.forEach((x) => { if (!this.optionOf(def, lo, x).empty) rem[x] = true; });
+    this.setState({ removed: Object.assign({}, s.removed, { [s.weapon]: rem }), hint: '' });
+    if (this._eng) this._eng.setTargets(rem, s.explode, all ? 'out' : 'in', false);
+  }
+
+  setExplode(e) {
+    const raw = e && e.target ? Number(e.target.value) : 0;
+    const v = Math.max(0, Math.min(1, (raw || 0) / 100));
+    const s = this.ui();
+    this.setState({ explode: v });
+    if (this._eng) this._eng.setTargets((s.removed && s.removed[s.weapon]) || {}, v, '', false);
+  }
+
+  setWear(e) {
+    const raw = e && e.target ? Number(e.target.value) : 0;
+    const v = Math.max(0, Math.min(1, (raw || 0) / 100));
+    this.setState({ wear: v });
+    if (this._eng) this._eng.setWear(v);
+  }
+
+  setFinish(id) {
+    this.setState({ finish: id });
+    if (this._eng) this._eng.setFinish(id);
+  }
+
+  setLook(id) {
+    this.setState({ look: id });
+    if (this._eng) this._eng.setLook(id);
+  }
+
+  toggleDof() {
+    const on = this.ui().dof === false;
+    this.setState({ dof: on });
+    if (this._eng) this._eng.setOptions({ dof: on });
+  }
+
+  toggleSpin() {
+    const on = !this.ui().spin;
+    this.setState({ spin: on });
+    if (this._eng) this._eng.setSpin(on);
+  }
+
+  toggleFull() {
+    this.setState({ full: !this.ui().full });
+  }
+
+  /* which line drawing a slot button gets (the drawings are CSS masks in the style block above):
+     by slot id first, then by words in its name, else a plain nut */
+  slotIcon(id, name) {
+    const HAVE = ['optic', 'sight', 'muzzle', 'barrel', 'hguard', 'under', 'side', 'mag', 'stock', 'grip', 'bipod', 'rail', 'slide', 'body', 'handle', 'box', 'drum', 'shell'];
+    const nm = (name || '').toLowerCase();
+    if (/shell/.test(nm)) return 'shell';
+    if (/support|monopod|leg/.test(nm)) return 'bipod';
+    if (HAVE.indexOf(id) >= 0) return id;
+    const ALIAS = { optics: 'optic', scope: 'optic', sights: 'sight', irons: 'sight', handguard: 'hguard', forend: 'hguard', pump: 'hguard', gastube: 'hguard', shroud: 'hguard', foregrip: 'under', front: 'under', light: 'side', laser: 'side', magazine: 'mag', butt: 'stock', pad: 'stock', cheek: 'stock', frame: 'body', receiver: 'body', upper: 'body', lower: 'body', cover: 'body', belt: 'box', ammo: 'box', tube: 'shell', cylinder: 'drum', choke: 'muzzle', carry: 'handle' };
+    if (ALIAS[id]) return ALIAS[id];
+    const t = (id + ' ' + (name || '')).toLowerCase();
+    const RULES = [[/scope|optic|red dot|holo/, 'optic'], [/sight/, 'sight'], [/muzzle|choke|brake|suppress|flash/, 'muzzle'], [/bipod|legs/, 'bipod'], [/hand ?guard|fore ?end|pump|gas tube|shroud/, 'hguard'], [/under|fore ?grip/, 'under'], [/barrel/, 'barrel'], [/light|laser|side/, 'side'], [/drum|cylinder/, 'drum'], [/box|belt|pouch/, 'box'], [/shell|tube/, 'shell'], [/mag|clip|ammo/, 'mag'], [/stock|butt|cheek|pad/, 'stock'], [/grip/, 'grip'], [/handle/, 'handle'], [/rail|mount/, 'rail'], [/slide/, 'slide'], [/frame|receiver|cover|body/, 'body']];
+    for (let i = 0; i < RULES.length; i += 1) if (RULES[i][0].test(t)) return RULES[i][1];
+    return 'part';
+  }
+
+  saveShot() {
+    const eng = this._eng;
+    if (!eng || typeof document === 'undefined') return;
+    const url = eng.snapshot();
+    if (!url) return;
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'steelwright-' + this.ui().weapon + '.png';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  /* ---------- template values ---------- */
+  renderVals() {
+    const s = this.ui();
+    const p = this.props || {};
+    const accent = p.accent || '#ffb000';
+    const outlines = p.outlines === true;
+    if (this._accent !== accent || this._outl !== outlines) {
+      this._accent = accent;
+      this._outl = outlines;
+      if (this._eng) this._eng.setOptions({ accent: accent, outlines: outlines });
+    }
+    if (!this._ref) this._ref = (el) => { if (el) { this._stage = el; this.boot(); } };
+
+    const GS = this.lib() || {};
+    const D = this.defs();
+    const def = this.weaponDef(s);
+    const lo = this.loadout(def.id, s);
+    const rem = (s.removed && s.removed[def.id]) || {};
+    const optOf = (id) => this.optionOf(def, lo, id);
+    const here = (id) => !optOf(id).empty;
+    const isBuild = s.mode !== 'strip';
+    const minus = '−';
+    const KEYS = ['dmg', 'rng', 'acc', 'ctl', 'mob'];
+    const LBL = { dmg: 'DMG', rng: 'RNG', acc: 'ACC', ctl: 'CTL', mob: 'MOB' };
+    const NAME = { dmg: 'Damage', rng: 'Range', acc: 'Accuracy', ctl: 'Control', mob: 'Mobility' };
+
+    /* the accent colour as see-through tints, and the text colour that reads on top of it */
+    const hex = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(accent).trim());
+    let rgb = [255, 176, 0];
+    if (hex) {
+      const h = hex[1].length === 3 ? hex[1].replace(/./g, (ch) => ch + ch) : hex[1];
+      const n = parseInt(h, 16);
+      rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    }
+    const accentSoft = 'rgba(' + rgb.join(',') + ',0.15)';
+    const accentLine = 'rgba(' + rgb.join(',') + ',0.52)';
+    const accentInk = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255 > 0.5 ? '#0b0c0f' : '#ffffff';
+
+    const classes = D.classes.map((c) => {
+      const on = c.id === def.cls;
+      const n = D.order.filter((id) => D.byId[id].cls === c.id).length;
+      return { id: c.id, label: c.label, count: String(n), active: on, pick: () => this.pickClass(c.id) };
+    }).filter((c) => c.count !== '0');
+    const weapons = D.order.filter((id) => D.byId[id].cls === def.cls).map((id) => {
+      const w = D.byId[id];
+      return { id: id, code: w.code, label: w.label, active: id === def.id, pick: () => this.pickWeapon(id) };
+    });
+
+    const openId = isBuild ? (s.slot && def.slots.indexOf(s.slot) >= 0 ? s.slot : def.slots[0]) : '';
+    const slots = def.slots.map((id) => {
+      const nd = def.byId[id];
+      const o = optOf(id);
+      const std = nd.dflt || nd.options[0].id;
+      return { id: id, name: nd.name, current: o.name, aria: nd.name + '. Fitted: ' + o.name, icon: this.slotIcon(id, nd.name), active: id === openId, changed: o.id !== std, pick: () => this.openSlot(id) };
+    });
+
+    const fxOf = (st) => KEYS.filter((k) => st[k]).map((k) => ({ k: st[k] > 0 ? 'up' : 'down', t: (st[k] > 0 ? '+' : minus) + Math.abs(st[k]) + ' ' + LBL[k] }));
+    const openNode = openId ? def.byId[openId] : null;
+    const catalog = openNode ? openNode.options.map((o) => {
+      const on = o.id === lo[openId];
+      return { id: o.id, name: o.name, note: o.note, weight: o.w + ' g', fx: fxOf(o.stats || {}), installed: on, tag: on ? 'Fitted' : 'Fit this', pick: () => this.install(openId, o.id) };
+    }) : [];
+    const catalogTitle = openNode ? openNode.name : 'Parts';
+    const catalogCount = catalog.length === 1 ? 'only 1 part' : catalog.length + ' to pick from';
+
+    const stripIds = def.strip.filter(here);
+    const nameList = (ids) => ids.map((x) => def.byId[x].name.toLowerCase()).join(' and the ');
+    const steps = stripIds.map((id, i) => {
+      const nd = def.byId[id];
+      const off = !!rem[id];
+      const block = this.blockers(def, lo, rem, id);
+      let status = off ? 'Taken off' : 'Fitted';
+      if (block.length) status = off ? 'Waits for the ' + nameList(block) : 'Locked · take off the ' + nameList(block) + ' first';
+      return { id: id, n: String(i + 1), name: nd.name, off: off, sel: id === s.selected, locked: block.length > 0, status: status, action: off ? 'Put back' : 'Take off', toggle: () => this.toggleNode(id) };
+    });
+    const canNext = stripIds.some((x) => !rem[x] && this.blockers(def, lo, rem, x).length === 0);
+    const canPrev = stripIds.some((x) => rem[x] && this.blockers(def, lo, rem, x).length === 0);
+    const removedCount = stripIds.filter((x) => rem[x]).length;
+
+    const tot = Object.assign({}, def.base);
+    let grams = 0;
+    const summary = [];
+    def.nodes.forEach((nd) => {
+      const o = optOf(nd.id);
+      if (o.empty) return;
+      KEYS.forEach((k) => { if (o.stats[k]) tot[k] += o.stats[k]; });
+      grams += o.w;
+      summary.push({ slot: nd.name, name: nd.options.length > 1 ? o.name : '', weight: o.w + ' g' });
+    });
+    const stats = KEYS.map((k) => {
+      const v = Math.max(0, Math.min(100, tot[k]));
+      const b = Math.max(0, Math.min(100, def.base[k]));
+      const d = v - b;
+      /* white = what is kept of the plain gun, green = gained with add-ons, striped = lost */
+      return { label: NAME[k], value: String(v), k: d > 0 ? 'up' : (d < 0 ? 'down' : ''), w0: Math.min(v, b) + '%', dw: Math.abs(d) + '%', b: b + '%', delta: d > 0 ? '+' + d : (d < 0 ? minus + Math.abs(d) : '') };
+    });
+    const totalWeight = (grams / 1000).toFixed(2) + ' kg';
+
+    const selNode = s.selected && def.byId[s.selected] && here(s.selected) ? def.byId[s.selected] : null;
+    let sel = { has: false, none: true, name: '', status: '', off: false, hasOption: false, option: '', note: '', weight: '', canAct: false, actionLabel: '', act: () => {} };
+    if (selNode) {
+      const o = optOf(selNode.id);
+      const off = !!rem[selNode.id];
+      const multi = selNode.options.length > 1;
+      const sid = selNode.id;
+      sel = { has: true, none: false, name: selNode.name, status: off ? 'Taken off' : 'Fitted', off: off, hasOption: multi, option: multi ? o.name : '', note: o.note, weight: 'Weight ' + o.w + ' g', canAct: !isBuild && !!selNode.out, actionLabel: off ? 'Put this part back' : 'Take this part off', act: () => this.toggleNode(sid) };
+    }
+
+    const FIN = GS.FINISH || {};
+    const finishes = (GS.FINISH_ORDER || []).map((id) => ({ id: id, label: FIN[id].label, swatch: FIN[id].swatch, active: id === s.finish, pick: () => this.setFinish(id) }));
+    const LK = GS.LOOKS || {};
+    /* a small colour dot that hints at each kind of light */
+    const DOT = { golden: 'linear-gradient(135deg, #ffe0a0, #ff8a3d)', workshop: 'linear-gradient(135deg, #ffffff, #a9b6c8)', studio: 'linear-gradient(135deg, #9aa1ab, #33373e)', neon: 'linear-gradient(135deg, #ff2d8f, #19c8ff)' };
+    const looks = (GS.LOOK_ORDER || []).map((id) => ({ id: id, label: LK[id].label, dot: DOT[id] || '#8a9099', active: id === s.look, pick: () => this.setLook(id) }));
+    const wearPct = Math.round((Number(s.wear) || 0) * 100);
+    const wearText = wearPct < 8 ? 'Factory new' : (wearPct < 30 ? 'Lightly used' : (wearPct < 55 ? 'Field used' : (wearPct < 80 ? 'Well worn' : 'Battle worn')));
+    const dofOn = s.dof !== false;
+    const eng = () => this._eng;
+    const views = [['side', 'Side'], ['three', 'Angle'], ['top', 'Top']].map((v) => ({ id: v[0], label: v[1], pick: () => { if (eng()) eng().setView(v[0]); } }));
+    const spec = [def.spec || '', s.len ? s.len + ' cm long' : ''].filter(Boolean).join(' · ');
+
+    const pct = Math.round((Number(s.explode) || 0) * 100);
+    return {
+      accent: accent,
+      accentSoft: accentSoft,
+      accentLine: accentLine,
+      accentInk: accentInk,
+      full: !!s.full,
+      toggleFull: () => this.toggleFull(),
+      stageRef: this._ref,
+      stageLabel: '3D model of the ' + def.label.toLowerCase() + '. Use the lists beside it to change parts and take them off.',
+      classes: classes,
+      weapons: weapons,
+      weaponCode: def.code,
+      weaponLabel: def.label,
+      weaponSpec: spec,
+      weaponMeta: summary.length + ' parts · ' + totalWeight,
+      isBuild: isBuild,
+      isStrip: !isBuild,
+      goBuild: () => this.setMode('build'),
+      goStrip: () => this.setMode('strip'),
+      slots: slots,
+      catalog: catalog,
+      catalogTitle: catalogTitle,
+      catalogCount: catalogCount,
+      steps: steps,
+      stripNext: () => this.stripStep(1),
+      stripPrev: () => this.stripStep(-1),
+      stripAll: () => this.stripAll(true),
+      assembleAll: () => this.stripAll(false),
+      noNext: !canNext,
+      noPrev: !canPrev,
+      progressShort: removedCount + ' of ' + stripIds.length + ' off',
+      progressText: removedCount + ' of ' + stripIds.length + ' parts taken off',
+      progressW: (stripIds.length ? Math.round((removedCount / stripIds.length) * 100) : 0) + '%',
+      stats: stats,
+      summary: summary,
+      partCountText: summary.length + ' parts',
+      totalWeight: totalWeight,
+      sel: sel,
+      hint: s.hint || '',
+      hasHint: !!s.hint,
+      err: s.err || '',
+      hasErr: !!s.err,
+      explodePct: pct,
+      explodeText: pct + '%',
+      onExplode: (e) => this.setExplode(e),
+      views: views,
+      zoomIn: () => { if (eng()) eng().zoomBy(0.8); },
+      zoomOut: () => { if (eng()) eng().zoomBy(1.25); },
+      toggleSpin: () => this.toggleSpin(),
+      spinOn: !!s.spin,
+      saveShot: () => this.saveShot(),
+      finishes: finishes,
+      finishName: FIN[s.finish] ? FIN[s.finish].label : '',
+      looks: looks,
+      wearPct: wearPct,
+      wearFill: wearPct + '%',
+      wearText: wearText,
+      onWear: (e) => this.setWear(e),
+      toggleDof: () => this.toggleDof(),
+      dofOn: dofOn,
+      dofText: dofOn ? 'On' : 'Off'
+    };
+  }
+}
+</script>
+</body>
+</html>
