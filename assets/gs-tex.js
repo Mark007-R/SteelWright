@@ -142,7 +142,7 @@
       if (name === 'nKnurl') return this.knurl();
       if (name === 'nRib') return this.rib();
       if (name === 'nCloth') return this.cloth();
-      if (name === 'wood' || name === 'nWood') { this.wood(); return this.cache[name]; }
+      if (name === 'wood' || name === 'nWood' || name === 'ash' || name === 'nAsh') { this.wood(); return this.cache[name]; }
       if (name === 'bench' || name === 'nBench') { this.bench(); return this.cache[name]; }
       if (name === 'mat') return this.mat();
       if (name === 'peg') return this.peg();
@@ -324,14 +324,19 @@
       return this.data(normalFrom(h, n, n, 3), n, n, false, 4);
     }
 
-    /* walnut: colour map + pore/grain normal map. Grain runs along U. */
+    /* walnut: colour map + pore/grain normal map. Grain runs along U.
+       'ash' is a second, pale wood for tool handles, bats, sticks and guitar tops. Its grain is straighter and finer:
+       thin dark growth lines on a straw ground, with a normal map of its own. */
     wood() {
       const n = 512;
       const warp = stretch(fbm(n, n, 3, 3, 4, 201, 0.5));
       const fib = stretch(fbm(n, n, 6, 220, 3, 202, 0.6));
       const med = stretch(fbm(n, n, 8, 24, 3, 203, 0.5));
+      const sway = stretch(fbm(n, n, 2, 3, 3, 204, 0.5));
       const d = new Uint8Array(n * n * 4);
+      const pale = new Uint8Array(n * n * 4);
       const h = new Float32Array(n * n);
+      const hp = new Float32Array(n * n);
       for (let y = 0; y < n; y += 1) {
         for (let x = 0; x < n; x += 1) {
           const i = y * n + x;
@@ -344,10 +349,19 @@
           d[i * 4 + 1] = 33 + tone * 62;
           d[i * 4 + 2] = 18 + tone * 38;
           d[i * 4 + 3] = 255;
+          const line = Math.pow(0.5 + 0.5 * Math.cos(6.2832 * ((y / n) * 22 + sway[i] * 0.9)), 5);
+          const lit = Math.min(1, Math.max(0, 0.96 - 0.5 * line - 0.3 * (1 - fib[i]) - 0.16 * (1 - med[i])));
+          hp[i] = lit * 0.6 + fib[i] * 0.4;
+          pale[i * 4] = 166 + lit * 60;
+          pale[i * 4 + 1] = 128 + lit * 62;
+          pale[i * 4 + 2] = 82 + lit * 58;
+          pale[i * 4 + 3] = 255;
         }
       }
       this.cache.nWood = this.data(normalFrom(h, n, n, 2.4), n, n, false, 18);
       this.cache.wood = this.data(d, n, n, true, 18);
+      this.cache.nAsh = this.data(normalFrom(hp, n, n, 2.0), n, n, false, 18);
+      this.cache.ash = this.data(pale, n, n, true, 18);
     }
 
     /* butcher-block bench top: glued strips with joints, grain, stains */
