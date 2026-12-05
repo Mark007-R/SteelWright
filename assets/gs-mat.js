@@ -115,11 +115,25 @@
     leather: { c: 0x5a3b24, m: 0, r: 0.7, n: 'nCast', ns: 0.55, w: [0x8a6a4a, 0, 0.86], e: [2.0, 5.0, 2.2, 0.4], v: [0.22, 0.16] },
     cord: { c: 0x8f7c58, m: 0, r: 0.92, n: 'nCloth', ns: 1, w: [0x6d6048, 0, 0.95], e: [9, 12, 0, 0], v: [0.06, 0.2] },
     rag: { c: 0xb9b3a2, m: 0, r: 0.9, n: 'nCloth', ns: 1, w: [0x8a8474, 0, 0.95], e: [9, 12, 0, 0], v: [0.08, 0.26] },
-    tack: { c: 0x2c3526, m: 0, r: 0.34, n: 'nStipple', ns: 0.7, cc: 0.55, ccr: 0.22, w: [0x4a5440, 0, 0.6], e: [2.4, 6, 2.2, 0.2], v: [0.3, 0.1] }
+    tack: { c: 0x2c3526, m: 0, r: 0.34, n: 'nStipple', ns: 0.7, cc: 0.55, ccr: 0.22, w: [0x4a5440, 0, 0.6], e: [2.4, 6, 2.2, 0.2], v: [0.3, 0.1] },
+    /* melee weapons: pale handle wood, a dark fingerboard wood, woven composite, white cloth tape, black leather,
+       and a gloss paint that the colour finishes re-colour */
+    ash: { c: 0xffffff, map: 'ash', m: 0, r: 0.5, n: 'nAsh', ns: 0.5, cc: 0.25, ccr: 0.4, w: [0xc9ad82, 0, 0.85], e: [1.8, 5.0, 2.0, 0.6], v: [0.25, 0.08] },
+    ebony: { c: 0x6e594b, map: 'wood', m: 0, r: 0.42, n: 'nWood', ns: 0.5, cc: 0.3, ccr: 0.3, w: [0x8a745e, 0, 0.8], e: [1.8, 5.0, 2.0, 0.6], v: [0.25, 0.1] },
+    carbon: { c: 0x17181a, m: 0.3, r: 0.34, n: 'nCloth', ns: 0.3, cc: 0.9, ccr: 0.12, w: [0x4a4b4e, 0, 0.55], e: [2.2, 5.5, 2.4, 0.3], v: [0.15, 0.05] },
+    tapeW: { c: 0xd4d0c2, m: 0, r: 0.9, n: 'nCloth', ns: 0.7, w: [0x9a968a, 0, 0.92], e: [9, 12, 0, 0], v: [0.08, 0.14] },
+    leatherB: { c: 0x1d1b1a, m: 0, r: 0.62, n: 'nCast', ns: 0.55, w: [0x4a4440, 0, 0.8], e: [2.0, 5.0, 2.2, 0.4], v: [0.22, 0.1] },
+    gloss: { c: 0x17181b, m: 0.1, r: 0.3, n: null, ns: 0, cc: 1, ccr: 0.06, w: [0x9a9a96, 0, 0.6], e: [2.4, 6, 2.2, 0.3], v: [0.18, 0.05] }
   };
   SURF.woodR = SURF.wood;
-  /* marking paint for bands, caps and tubes: it keeps its colour whatever the finish is */
-  const MARK = { mkYellow: 0xd6b23a, mkWhite: 0xe4e1d6, mkRed: 0xc23a2a, mkGreen: 0x3f9a4c, mkViolet: 0x7d4fb8, mkBlue: 0x2c5a9a, mkOrange: 0xe07b1a, mkGrey: 0x70767c };
+  /* gloss lacquer in fixed colours (guitar bodies, sticks, paddles): it keeps its colour whatever the finish is */
+  const LACQUER = { lqRed: 0x84150f, lqBlue: 0x1b4a8a, lqWhite: 0xe2ded2, lqBlack: 0x101012, lqAmber: 0xb0651c, lqGreen: 0x2f6b4f, lqYellow: 0xdcae22 };
+  Object.keys(LACQUER).forEach((k) => {
+    SURF[k] = { c: LACQUER[k], m: 0, r: 0.28, n: null, ns: 0, cc: 1, ccr: 0.06, w: [0xbfa37a, 0, 0.7], e: [2.4, 6, 2.2, 0.3], v: [0.18, 0.05] };
+  });
+  /* marking paint for bands, caps and tubes: it keeps its colour whatever the finish is.
+     mkCrimson is the deep red of painted tools (fire axes, crowbars, pipe wrenches). */
+  const MARK = { mkYellow: 0xd6b23a, mkWhite: 0xe4e1d6, mkRed: 0xc23a2a, mkGreen: 0x3f9a4c, mkViolet: 0x7d4fb8, mkBlue: 0x2c5a9a, mkOrange: 0xe07b1a, mkGrey: 0x70767c, mkCrimson: 0x8c1812 };
   Object.keys(MARK).forEach((k) => {
     SURF[k] = { c: MARK[k], m: 0, r: 0.5, n: 'nCast', ns: 0.18, w: [0x8c9095, 1, 0.4], e: [1.6, 4.2, 2.6, 0.7], v: [0.22, 0.1] };
   });
@@ -145,11 +159,11 @@
   /* whole-gun colour finishes: each one re-colours the listed surfaces */
   const FINISH = {
     black: { label: 'Black', swatch: '#1f2023', set: {} },
-    earth: { label: 'Dark earth', swatch: '#8b7658', set: { alu: { c: 0x86725a, m: 0.2, r: 0.6 }, poly: { c: 0x7c6a53 }, grip: { c: 0x736249 }, ribbed: { c: 0x7c6a53 }, paint: { c: 0x9b8763 } } },
-    olive: { label: 'Olive', swatch: '#4d5342', set: { alu: { c: 0x4c5241, m: 0.2, r: 0.6 }, poly: { c: 0x464c3c }, grip: { c: 0x3f4536 }, ribbed: { c: 0x464c3c }, paint: { c: 0x4b5237 } } },
-    grey: { label: 'Tungsten', swatch: '#6d7073', set: { alu: { c: 0x66696d, m: 0.55, r: 0.5 }, stamped: { c: 0x5c5f63, m: 0.6, r: 0.48 }, poly: { c: 0x2a2c2f }, paint: { c: 0x676a6e, m: 0.35, r: 0.5 } } },
-    steel: { label: 'Stainless', swatch: '#c0c3c7', set: { alu: { c: 0xb9bcc0, m: 1, r: 0.36 }, steel: { c: 0xadb0b4, m: 1, r: 0.34 }, blued: { c: 0xbdc0c4, m: 1, r: 0.3 }, stamped: { c: 0xb4b7bb, m: 1, r: 0.34 }, paint: { c: 0xb4b7bb, m: 1, r: 0.36, w: [0xdadcdf, 1, 0.2] } } },
-    gold: { label: 'Gold', swatch: '#d9ad4e', set: { alu: { c: 0xf2c761, m: 1, r: 0.24, w: [0xfff0c0, 1, 0.18] }, steel: { c: 0xeec25c, m: 1, r: 0.26, w: [0xfff0c0, 1, 0.18] }, blued: { c: 0xf2c761, m: 1, r: 0.2, w: [0xfff0c0, 1, 0.16] }, stamped: { c: 0xf2c761, m: 1, r: 0.24, w: [0xfff0c0, 1, 0.18] }, paint: { c: 0xf2c761, m: 1, r: 0.24, w: [0xfff0c0, 1, 0.18] } } }
+    earth: { label: 'Dark earth', swatch: '#8b7658', set: { alu: { c: 0x86725a, m: 0.2, r: 0.6 }, poly: { c: 0x7c6a53 }, grip: { c: 0x736249 }, ribbed: { c: 0x7c6a53 }, paint: { c: 0x9b8763 }, gloss: { c: 0x9b8763 } } },
+    olive: { label: 'Olive', swatch: '#4d5342', set: { alu: { c: 0x4c5241, m: 0.2, r: 0.6 }, poly: { c: 0x464c3c }, grip: { c: 0x3f4536 }, ribbed: { c: 0x464c3c }, paint: { c: 0x4b5237 }, gloss: { c: 0x4b5237 } } },
+    grey: { label: 'Tungsten', swatch: '#6d7073', set: { alu: { c: 0x66696d, m: 0.55, r: 0.5 }, stamped: { c: 0x5c5f63, m: 0.6, r: 0.48 }, poly: { c: 0x2a2c2f }, paint: { c: 0x676a6e, m: 0.35, r: 0.5 }, gloss: { c: 0x676a6e, m: 0.45 } } },
+    steel: { label: 'Stainless', swatch: '#c0c3c7', set: { alu: { c: 0xb9bcc0, m: 1, r: 0.36 }, steel: { c: 0xadb0b4, m: 1, r: 0.34 }, blued: { c: 0xbdc0c4, m: 1, r: 0.3 }, stamped: { c: 0xb4b7bb, m: 1, r: 0.34 }, paint: { c: 0xb4b7bb, m: 1, r: 0.36, w: [0xdadcdf, 1, 0.2] }, gloss: { c: 0xc4c7cb, m: 1, r: 0.2, w: [0xdadcdf, 1, 0.2] } } },
+    gold: { label: 'Gold', swatch: '#d9ad4e', set: { alu: { c: 0xf2c761, m: 1, r: 0.24, w: [0xfff0c0, 1, 0.18] }, steel: { c: 0xeec25c, m: 1, r: 0.26, w: [0xfff0c0, 1, 0.18] }, blued: { c: 0xf2c761, m: 1, r: 0.2, w: [0xfff0c0, 1, 0.16] }, stamped: { c: 0xf2c761, m: 1, r: 0.24, w: [0xfff0c0, 1, 0.18] }, paint: { c: 0xf2c761, m: 1, r: 0.24, w: [0xfff0c0, 1, 0.18] }, gloss: { c: 0xf2c761, m: 1, r: 0.2, w: [0xfff0c0, 1, 0.18] } } }
   };
   const FINISH_ORDER = ['black', 'earth', 'olive', 'grey', 'steel', 'gold'];
 
@@ -162,7 +176,7 @@
       this.finish = 'black';
     }
 
-    isWood(key) { return key === 'wood' || key === 'bakelite'; }
+    isWood(key) { return key === 'wood' || key === 'bakelite' || key === 'ash' || key === 'ebony'; }
 
     params(key) {
       const base = SURF[key];
