@@ -356,11 +356,15 @@
     return geo;
   }
 
-  /* texture coordinates in real centimetres, one flat projection per triangle (no smeared seams) */
-  function boxUV(T, geo, wood) {
+  /* texture coordinates in real centimetres, one flat projection per triangle (no smeared seams).
+     Wood is laid out as one block, so the grain runs on from part to part. It runs along +X, or along the
+     direction grain (degrees, turned about Z) when a shape names one. */
+  function boxUV(T, geo, wood, grain) {
     const pos = geo.attributes.position.array;
     const nv = pos.length / 3;
     const uv = new Float32Array(nv * 2);
+    const cg = Math.cos((grain || 0) * RAD);
+    const sg = Math.sin((grain || 0) * RAD);
     for (let v = 0; v < nv; v += 3) {
       const i = v * 3;
       const ux = pos[i + 3] - pos[i];
@@ -380,7 +384,7 @@
         const z = pos[j + 2];
         let u;
         let w;
-        if (wood) { u = x; w = y + z * 0.8; }
+        if (wood) { u = x * cg + y * sg; w = y * cg - x * sg + z * 0.8; }
         else if (ax === 0) { u = z; w = y; }
         else if (ax === 1) { u = x; w = z; }
         else { u = x; w = y; }
@@ -425,6 +429,8 @@
     const Qt = new T.Quaternion();
     const V = new T.Vector3();
     const UP = new T.Vector3(0, 1, 0);
+    /* the grain direction of the shape being built, if it names one (see boxUV) */
+    let grain = null;
 
     const push = (geo, m, x, y, z, rot, keepUV) => {
       if (!geo) return;
@@ -436,13 +442,17 @@
         geo.applyMatrix4(M);
       }
       if (x || y || z) geo.translate(x, y, z);
-      if (!keepUV) boxUV(T, geo, isWood ? isWood(m) : false);
+      const wood = isWood ? isWood(m) : false;
+      /* a wooden shape with a named grain is laid out as wood even when it is turned on a lathe */
+      if (wood && grain != null) boxUV(T, geo, true, grain);
+      else if (!keepUV) boxUV(T, geo, wood);
       (bins[m] || (bins[m] = [])).push(geo);
     };
     const rod = (len, r, r2, seg, ch) => lathe(T, [[-len / 2, 0], [-len / 2, r], [len / 2, r2 == null ? r : r2], [len / 2, 0]], { seg: seg, chamfer: ch });
 
     shapes.forEach((s) => {
       if (!s) return;
+      grain = s.grain == null ? null : s.grain;
       if (s.k === 'b') {
         const bv = Math.min(0.05, Math.min(s.w, s.h, s.d) * 0.22);
         const sh = new T.Shape();

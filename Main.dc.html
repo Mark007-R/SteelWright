@@ -8,16 +8,17 @@
 <script src="./_runtime/react-dom.js"></script>
 <script src="./_runtime/support.js"></script>
 <script>
-/* The 3D scripts, in the order they must run: the 3D library, the engine files, then one file per gun family
-   and three for the throwables. They are loaded one after another, never side by side: a simple local server
-   (python -m http.server) refuses connections when many files are asked for at once, and one missing file
-   means a missing class.
+/* The 3D scripts, in the order they must run: the 3D library, the engine files, then one file per gun family,
+   three for the throwables and four for the melee weapons. They are loaded one after another, never side by
+   side: a simple local server (python -m http.server) refuses connections when many files are asked for at
+   once, and one missing file means a missing class.
    A file that fails is asked for again. The page waits for GS_LOAD.done before it starts the 3D view. */
 (function () {
   var files = [
     '8d8077a52ad58933647a2b2a6cfb51d9', 'gs-tex', 'gs-geo', 'gs-mat', 'gs-fx', 'gs-engine', 'gs-armory',
     'gs-arm-pistols', 'gs-arm-rifles', 'gs-arm-service', 'gs-arm-smgs', 'gs-arm-shotguns', 'gs-arm-heavy',
-    'gs-arm-throwables', 'gs-arm-gadgets', 'gs-arm-blades'
+    'gs-arm-throwables', 'gs-arm-gadgets', 'gs-arm-blades',
+    'gs-arm-tools', 'gs-arm-knives', 'gs-arm-sports', 'gs-arm-guitar'
   ];
   var state = window.GS_LOAD = { done: false, failed: '', total: files.length, loaded: 0 };
   var at = 0;
@@ -244,6 +245,9 @@ button:disabled{cursor:default}
 .gs-prog{position:relative;height:8px;border-radius:999px;background:rgba(255,255,255,.11);overflow:hidden}
 .gs-prog > div{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:var(--acc);transition:width .3s ease}
 .gs-prog-t{display:block;margin-top:9px;font-size:13.5px;color:var(--ink)}
+.gs-hits{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px;margin-bottom:11px}
+.gs-hits i{height:10px;border-radius:3px;background:rgba(255,255,255,.11)}
+.gs-hits i[data-on="true"]{background:var(--acc);box-shadow:0 0 10px var(--acc-soft)}
 
 /* ---------- slot drawings (used as masks, so they take the text colour) ---------- */
 .gs-si{flex:none;width:24px;height:24px;background-color:currentColor;-webkit-mask:var(--m) center / contain no-repeat;mask:var(--m) center / contain no-repeat}
@@ -283,6 +287,10 @@ button:disabled{cursor:default}
 .gs-si[data-i="star"]{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2zM11 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0'/%3E%3C/svg%3E")}
 .gs-si[data-i="axe"]{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20.5L15.5 6.5M13.5 4.5l3-1.5c2.5 2 3.6 4.8 3.2 8l-3.4-.2z'/%3E%3C/svg%3E")}
 .gs-si[data-i="coil"]{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 4v16M15 4v16M6.5 7.5h11M6.5 12h11M6.5 16.5h11'/%3E%3C/svg%3E")}
+.gs-si[data-i="hammer"]{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20.5l8.5-8.5M9.5 7l3.5-3.5 7.5 7.5-3.5 3.5z'/%3E%3C/svg%3E")}
+.gs-si[data-i="pole"]{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 19.5l15-15M3 18l3 3M18 3l3 3'/%3E%3C/svg%3E")}
+.gs-si[data-i="guitar"]{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 15.5a5 5 0 1 0 10 0a5 5 0 1 0-10 0M7.4 15.5a1.1 1.1 0 1 0 2.2 0a1.1 1.1 0 1 0-2.2 0M12 12l8-8M18.5 2.5l3 3'/%3E%3C/svg%3E")}
+.gs-si[data-i="strings"]{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5h16M4 19h16M7 5v14M10.3 5v14M13.7 5v14M17 5v14'/%3E%3C/svg%3E")}
 .gs-si[data-i="speaker"]{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 10v4h3l4 3.5v-11L8 10zM15.5 9.5a4 4 0 0 1 0 5M17.8 7.5a7 7 0 0 1 0 9'/%3E%3C/svg%3E")}
 
 /* ---------- on top of the picture ---------- */
@@ -356,6 +364,20 @@ button:disabled{cursor:default}
   .gs-title h2{font-size:30px}
   .gs-tip{display:none}
 }
+/* a strip that scrolls sideways fades out at an edge while there is more of it past that edge */
+@keyframes gs-more-l{
+  from{--gs-ml:0px}
+  to{--gs-ml:28px}
+}
+@keyframes gs-more-r{
+  from{--gs-mr:28px}
+  to{--gs-mr:0px}
+}
+@supports (animation-timeline:scroll()){
+  @media (max-width:719px){
+    .gs-seg,.gs-guns{-webkit-mask-image:linear-gradient(to right,transparent,#000 var(--gs-ml,0px),#000 calc(100% - var(--gs-mr,0px)),transparent);mask-image:linear-gradient(to right,transparent,#000 var(--gs-ml,0px),#000 calc(100% - var(--gs-mr,0px)),transparent);animation:gs-more-l linear both,gs-more-r linear both;animation-timeline:scroll(self inline),scroll(self inline);animation-range:0px 28px,calc(100% - 28px) 100%}
+  }
+}
 @media (prefers-reduced-motion:reduce){
   .gs-root *,.gs-root *::before,.gs-root *::after{transition:none !important}
 }
@@ -399,7 +421,7 @@ button:disabled{cursor:default}
 <button type="button" onClick="{{ goBuild }}" aria-pressed="{{ isBuild }}"><svg class="gs-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m4 0h3M4 17h3m4 0h9"></path><circle cx="15" cy="7" r="2"></circle><circle cx="9" cy="17" r="2"></circle></svg>Customize</button>
 <button type="button" onClick="{{ goStrip }}" aria-pressed="{{ isStrip }}"><svg class="gs-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l9 4.7-9 4.7-9-4.7zM3 12.1l9 4.7 9-4.7M3 16.5l9 4.7 9-4.7"></path></svg>{{ stripLabel }}</button>
 <sc-if value="{{ hasBelt }}" hint-placeholder-val="{{ false }}">
-<button type="button" onClick="{{ goBelt }}" aria-pressed="{{ isBelt }}">Belt</button>
+<button type="button" onClick="{{ goBelt }}" aria-pressed="{{ isBelt }}">{{ carryTab }}</button>
 </sc-if>
 </div>
 <div class="gs-scroll">
@@ -464,7 +486,7 @@ button:disabled{cursor:default}
 <sc-if value="{{ isBelt }}" hint-placeholder-val="{{ false }}">
 <div class="gs-contents">
 <section class="gs-sec">
-<div class="gs-h"><h2>Your belt</h2><span>{{ beltCount }}</span></div>
+<div class="gs-h"><h2>{{ carryTitle }}</h2><span>{{ beltCount }}</span></div>
 <ol class="gs-steps">
 <sc-for list="{{ beltPlaces }}" as="bp" hint-placeholder-count="4">
 <li>
@@ -474,14 +496,14 @@ button:disabled{cursor:default}
 <span class="gs-step-name">{{ bp.name }}</span>
 <span class="gs-step-status">{{ bp.status }}</span>
 </span>
-<sc-if value="{{ bp.filled }}" hint-placeholder-val="{{ true }}"><span class="gs-step-act">Take off</span></sc-if>
+<sc-if value="{{ bp.filled }}" hint-placeholder-val="{{ true }}"><span class="gs-step-act">{{ carryAct }}</span></sc-if>
 </button>
 </li>
 </sc-for>
 </ol>
 </section>
 <section class="gs-sec">
-<div class="gs-h"><h2>Add to the belt</h2><span>{{ beltFree }}</span></div>
+<div class="gs-h"><h2>{{ carryAdd }}</h2><span>{{ beltFree }}</span></div>
 <div class="gs-opts">
 <sc-for list="{{ beltItems }}" as="bi" hint-placeholder-count="6">
 <button type="button" class="gs-opt" onClick="{{ bi.add }}">
@@ -620,6 +642,15 @@ button:disabled{cursor:default}
 </div>
 </section>
 </sc-if>
+<sc-if value="{{ hasHits }}" hint-placeholder-val="{{ false }}">
+<section class="gs-sec">
+<div class="gs-h"><h2>Durability</h2><span>{{ hitsText }}</span></div>
+<div class="gs-hits" aria-hidden="true">
+<sc-for list="{{ hits }}" as="hb" hint-placeholder-count="10"><i data-on="{{ hb.on }}"></i></sc-for>
+</div>
+<p class="gs-empty">Each hit uses up one bar. When the bars run out, the weapon breaks. Tougher parts add bars.</p>
+</section>
+</sc-if>
 <sc-if value="{{ hasSheet }}" hint-placeholder-val="{{ true }}">
 <section class="gs-sec">
 <div class="gs-h"><h2>{{ sheetTitle }}</h2></div>
@@ -668,7 +699,7 @@ button:disabled{cursor:default}
 <script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#ffb000","options":["#ffb000","#8ecbff","#b6f24a"]},"outlines":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":900}}'>
 class Component extends DCLogic {
   ui() {
-    return Object.assign({ weapon: 'carbine', mode: 'build', slot: '', selected: '', explode: 0, loadouts: {}, removed: {}, hint: '', spin: false, err: '', look: 'golden', finish: 'black', finishes: {}, wear: 0.28, dof: true, len: 0, tall: 0, lastOf: {}, full: false, ready: false, belt: ['frag', 'smoke', 'flash'], beltSel: -1 }, this.state || {});
+    return Object.assign({ weapon: 'carbine', mode: 'build', slot: '', selected: '', explode: 0, loadouts: {}, removed: {}, hint: '', spin: false, err: '', look: 'golden', finish: 'black', finishes: {}, wear: 0.28, dof: true, len: 0, tall: 0, lastOf: {}, full: false, ready: false, belts: { throw: ['frag', 'smoke', 'flash'], melee: ['bat', 'fireaxe', 'machete'] }, beltSel: -1 }, this.state || {});
   }
 
   /* the 3D scripts arrive one after another (see the loader in the head); nothing of theirs is used
@@ -717,28 +748,35 @@ class Component extends DCLogic {
     return D.byId[s.weapon] || D.byId[D.order[0]];
   }
 
-  /* the class of a gun or throwable. A class may bring its own stat rows, its own colour finish
+  /* the class of a gun, throwable or melee weapon. A class may bring its own stat rows, its own colour finish
      and a belt (see the roster in assets/gs-armory.js) */
   classOf(def) {
     return this.defs().classes.find((c) => c.id === def.cls) || {};
   }
 
-  /* the guns share one colour finish; a class with a finish of its own (the throwables) keeps its own */
+  /* the guns share one colour finish; a class with a finish of its own (throwables, melee) keeps its own */
   finishOf(s, def) {
     const c = this.classOf(def);
     return c.finish ? ((s.finishes && s.finishes[c.id]) || c.finish) : s.finish;
   }
 
-  /* ---------- the belt: a few throwables carried together ---------- */
+  /* ---------- the belt: a few things of one class carried together ---------- */
+  /* The throwables call it a belt and stand on it in a row. The melee weapons call it a pack and lie in it
+     side by side. The words for it come from the class (carry); these are the belt's. */
+  carryOf(cls) {
+    return Object.assign({ name: 'belt', on: 'on', off: 'off', one: 'off', act: 'Take off', lay: 'standing in a row', flat: false, gap: 3.4, view: null }, cls.carry || {});
+  }
+
   inBelt(s) {
     return s.mode === 'belt' && !!this.classOf(this.weaponDef(s)).belt;
   }
 
+  /* every class with a belt keeps its own list of what is on it */
   beltIds(s) {
     const D = this.defs();
     const def = this.weaponDef(s);
     const max = this.classOf(def).belt || 0;
-    return (s.belt || []).filter((id) => D.byId[id] && D.byId[id].cls === def.cls).slice(0, max);
+    return ((s.belts && s.belts[def.cls]) || []).filter((id) => D.byId[id] && D.byId[id].cls === def.cls).slice(0, max);
   }
 
   itemGrams(wid, s) {
@@ -751,9 +789,11 @@ class Component extends DCLogic {
   }
 
   /* The belt as one thing the 3D scene can show: the parts of every carried item, renamed so that two of
-     the same item do not clash, each wearing the option that item has right now. The scene stands them in a row. */
+     the same item do not clash, each wearing the option that item has right now. The scene stands them in a row,
+     or lays them flat side by side if the class says so. */
   beltDef(s) {
     const D = this.defs();
+    const carry = this.carryOf(this.classOf(this.weaponDef(s)));
     const nodes = [];
     const strip = [];
     this.beltIds(s).forEach((wid, i) => {
@@ -773,10 +813,12 @@ class Component extends DCLogic {
     });
     const byId = {};
     nodes.forEach((nd) => { byId[nd.id] = nd; });
-    return { id: 'belt', cls: this.weaponDef(s).cls, row: true, gap: 3.4, nodes: nodes, strip: strip, slots: [], byId: byId };
+    const row = { id: 'belt', cls: this.weaponDef(s).cls, row: carry.flat ? 'flat' : true, gap: carry.gap, nodes: nodes, strip: strip, slots: [], byId: byId };
+    if (carry.view) row.view = carry.view;
+    return row;
   }
 
-  /* put into the 3D scene what the state says: one gun or throwable, or the belt */
+  /* put into the 3D scene what the state says: one gun, throwable or melee weapon, or the belt */
   show(s) {
     const eng = this._eng;
     if (!eng) return;
@@ -797,8 +839,28 @@ class Component extends DCLogic {
 
   /* ---------- lifecycle ---------- */
   componentDidMount() { this.boot(); }
-  componentDidUpdate() { this.syncInsets(); }
+  componentDidUpdate() { this.syncInsets(); this.showPicked(); }
   componentWillUnmount() { this.teardown(); }
+
+  /* In a narrow window the classes and the weapons are two strips that scroll sideways. When the choice in a strip
+     changes, or the strip changes size, bring the chosen button into view, clear of the faded edge. A strip is
+     left alone the rest of the time, so it stays where the user has scrolled it. */
+  showPicked() {
+    if (typeof document === 'undefined') return;
+    const seen = this._seen = this._seen || {};
+    ['Weapon class', 'Weapon'].forEach((name) => {
+      const strip = document.querySelector('nav[aria-label="' + name + '"]');
+      const b = strip && strip.querySelector('[aria-pressed="true"]');
+      if (!b || strip.scrollWidth <= strip.clientWidth + 1) return;
+      const key = b.textContent + '/' + strip.scrollWidth + '/' + strip.clientWidth;
+      if (seen[name] === key) return;
+      seen[name] = key;
+      const s = strip.getBoundingClientRect();
+      const r = b.getBoundingClientRect();
+      if (r.left < s.left + 32) strip.scrollLeft += r.left - s.left - 32;
+      else if (r.right > s.right - 32) strip.scrollLeft += r.right - s.right + 32;
+    });
+  }
 
   /* The side panels float on top of the picture. Tell the 3D scene how much of each side they
      cover, so the gun is framed in the free middle and not hidden under a panel. */
@@ -823,7 +885,7 @@ class Component extends DCLogic {
   watchLayout() {
     if (typeof window === 'undefined') return;
     if (!this._onWin) {
-      this._onWin = () => this.syncInsets();
+      this._onWin = () => { this.syncInsets(); this.showPicked(); };
       window.addEventListener('resize', this._onWin);
     }
     if (!this._ro && typeof ResizeObserver !== 'undefined') {
@@ -963,13 +1025,15 @@ class Component extends DCLogic {
 
   beltAdd(id) {
     const s = this.ui();
-    const max = this.classOf(this.weaponDef(s)).belt || 0;
+    const cls = this.classOf(this.weaponDef(s));
+    const max = cls.belt || 0;
     const cur = this.beltIds(s);
     if (cur.length >= max) {
-      this.setState({ hint: 'Your belt holds ' + max + '. Take one off first.' });
+      const carry = this.carryOf(cls);
+      this.setState({ hint: 'Your ' + carry.name + ' holds ' + max + '. Take one ' + carry.one + ' first.' });
       return;
     }
-    const patch = { belt: cur.concat([id]), beltSel: cur.length, hint: '' };
+    const patch = { belts: Object.assign({}, s.belts, { [cls.id]: cur.concat([id]) }), beltSel: cur.length, hint: '' };
     this.setState(patch);
     this.show(Object.assign({}, s, patch));
   }
@@ -978,7 +1042,7 @@ class Component extends DCLogic {
     const s = this.ui();
     const cur = this.beltIds(s);
     if (i < 0 || i >= cur.length) return;
-    const patch = { belt: cur.filter((x, j) => j !== i), beltSel: -1, hint: '' };
+    const patch = { belts: Object.assign({}, s.belts, { [this.weaponDef(s).cls]: cur.filter((x, j) => j !== i) }), beltSel: -1, hint: '' };
     this.setState(patch);
     this.show(Object.assign({}, s, patch));
   }
@@ -1113,7 +1177,7 @@ class Component extends DCLogic {
     const a = document.createElement('a');
     a.href = url;
     const s = this.ui();
-    a.download = 'steelwright-' + (this.inBelt(s) ? 'belt' : s.weapon) + '.png';
+    a.download = 'steelwright-' + (this.inBelt(s) ? this.carryOf(this.classOf(this.weaponDef(s))).name : s.weapon) + '.png';
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -1153,8 +1217,8 @@ class Component extends DCLogic {
     const KEYS = ST.keys;
     const LBL = ST.lbl;
     const NAME = ST.name;
-    /* hand-sized things are weighed in grams, guns in kilograms */
-    const heavy = (g) => (cls.belt ? g + ' g' : (g / 1000).toFixed(2) + ' kg');
+    /* hand-sized things (the throwables) are weighed in grams, guns and melee weapons in kilograms */
+    const heavy = (g) => (cls.belt && !cls.kg ? g + ' g' : (g / 1000).toFixed(2) + ' kg');
 
     /* the accent colour as see-through tints, and the text colour that reads on top of it */
     const hex = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(accent).trim());
@@ -1227,6 +1291,9 @@ class Component extends DCLogic {
       return { label: NAME[k], value: String(v), k: d > 0 ? 'up' : (d < 0 ? 'down' : ''), w0: Math.min(v, b) + '%', dw: Math.abs(d) + '%', b: b + '%', delta: d > 0 ? '+' + d : (d < 0 ? minus + Math.abs(d) : '') };
     });
     const totalWeight = heavy(grams);
+    /* melee weapons wear out: every ten points of the class's "lasts" stat is one hit before it breaks */
+    const hitsN = cls.hits ? Math.max(1, Math.min(10, Math.round(Math.max(0, Math.min(100, tot[cls.hits])) / 10))) : 0;
+    const hits = Array.from({ length: cls.hits ? 10 : 0 }, (v, i) => ({ on: i < hitsN }));
 
     const selNode = !isBelt && s.selected && def.byId[s.selected] && here(s.selected) ? def.byId[s.selected] : null;
     let sel = { has: false, none: true, name: '', status: '', off: false, hasOption: false, option: '', note: '', weight: '', canAct: false, actionLabel: '', act: () => {} };
@@ -1238,8 +1305,10 @@ class Component extends DCLogic {
       sel = { has: true, none: false, name: selNode.name, status: off ? 'Taken off' : 'Fitted', off: off, hasOption: multi, option: multi ? o.name : '', note: o.note, weight: 'Weight ' + o.w + ' g', canAct: isStrip && !!selNode.out, actionLabel: off ? 'Put this part back' : 'Take this part off', act: () => this.toggleNode(sid) };
     }
 
-    /* ---------- the belt ---------- */
+    /* ---------- the belt (the melee weapons call theirs a pack) ---------- */
     const beltMax = cls.belt || 0;
+    const carry = this.carryOf(cls);
+    const carryName = carry.name.charAt(0).toUpperCase() + carry.name.slice(1);
     const beltIds = isBelt ? this.beltIds(s) : [];
     const beltGrams = beltIds.map((wid) => this.itemGrams(wid, s));
     const beltTotal = beltGrams.reduce((a, g) => a + g, 0);
@@ -1248,21 +1317,21 @@ class Component extends DCLogic {
       const wid = beltIds[i];
       if (!wid) return { n: String(i + 1), name: 'Empty place', status: 'Add an item from the list below', title: 'Empty place', empty: true, filled: false, sel: false, pick: () => {} };
       const d = D.byId[wid];
-      return { n: String(i + 1), name: d.label, status: d.code + ' · ' + beltGrams[i] + ' g', title: 'Take the ' + d.label.toLowerCase() + ' off the belt', empty: false, filled: true, sel: i === s.beltSel, pick: () => this.beltRemove(i) };
+      return { n: String(i + 1), name: d.label, status: d.code + ' · ' + heavy(beltGrams[i]), title: 'Take the ' + d.label.toLowerCase() + ' ' + carry.off + ' the ' + carry.name, empty: false, filled: true, sel: i === s.beltSel, pick: () => this.beltRemove(i) };
     });
     const beltItems = isBelt ? D.order.filter((id) => D.byId[id].cls === def.cls).map((id) => {
       const d = D.byId[id];
       const n = beltIds.filter((x) => x === id).length;
-      return { id: id, name: d.label, tag: beltFull ? 'Belt is full' : 'Add', note: d.play || '', weight: this.itemGrams(id, s) + ' g', role: d.role || 'Item', has: n > 0, count: n + ' on the belt', add: () => this.beltAdd(id) };
+      return { id: id, name: d.label, tag: beltFull ? carryName + ' is full' : 'Add', note: d.play || '', weight: heavy(this.itemGrams(id, s)), role: d.role || 'Item', has: n > 0, count: n + ' ' + carry.on + ' the ' + carry.name, add: () => this.beltAdd(id) };
     }) : [];
     if (isBelt) {
       const wid = beltIds[s.beltSel];
       if (wid) {
         const d = D.byId[wid];
-        sel = { has: true, none: false, name: d.label, status: d.role || 'Item', off: false, hasOption: true, option: d.code + ' · place ' + (s.beltSel + 1) + ' of ' + beltMax, note: d.play || '', weight: 'Weight ' + beltGrams[s.beltSel] + ' g', canAct: true, actionLabel: 'Open it on the bench', act: () => this.pickWeapon(wid) };
+        sel = { has: true, none: false, name: d.label, status: d.role || 'Item', off: false, hasOption: true, option: d.code + ' · place ' + (s.beltSel + 1) + ' of ' + beltMax, note: d.play || '', weight: 'Weight ' + heavy(beltGrams[s.beltSel]), canAct: true, actionLabel: 'Open it on the bench', act: () => this.pickWeapon(wid) };
       }
     }
-    const sheet = isBelt ? beltIds.map((wid, i) => ({ slot: D.byId[wid].label, name: D.byId[wid].code + ' · ' + (D.byId[wid].role || 'Item'), weight: beltGrams[i] + ' g' })) : summary;
+    const sheet = isBelt ? beltIds.map((wid, i) => ({ slot: D.byId[wid].label, name: D.byId[wid].code + ' · ' + (D.byId[wid].role || 'Item'), weight: heavy(beltGrams[i]) })) : summary;
 
     const FIN = GS.FINISH || {};
     const fin = this.finishOf(s, def);
@@ -1290,13 +1359,13 @@ class Component extends DCLogic {
       full: !!s.full,
       toggleFull: () => this.toggleFull(),
       stageRef: this._ref,
-      stageLabel: isBelt ? '3D view of your belt: the items you carry, standing in a row. Use the lists beside it to add items and take them off.' : '3D model of the ' + def.label.toLowerCase() + '. Use the lists beside it to change parts and take them off.',
+      stageLabel: isBelt ? '3D view of your ' + carry.name + ': the items you carry, ' + carry.lay + '. Use the lists beside it to add items and take them off.' : '3D model of the ' + def.label.toLowerCase() + '. Use the lists beside it to change parts and take them off.',
       classes: classes,
       weapons: weapons,
-      weaponCode: isBelt ? 'BELT' : def.code,
-      weaponLabel: isBelt ? 'Carry belt' : def.label,
+      weaponCode: isBelt ? carry.name.toUpperCase() : def.code,
+      weaponLabel: isBelt ? 'Carry ' + carry.name : def.label,
       weaponSpec: isBelt ? many(beltIds.length, 'item', 'items') + ' in ' + beltMax + ' places' : spec,
-      weaponMeta: isBelt ? (beltIds.length ? beltTotal + ' g to carry' + (s.len ? ' · ' + s.len + ' cm in a row' : '') : 'Nothing on the belt yet') : summary.length + ' parts · ' + totalWeight,
+      weaponMeta: isBelt ? (beltIds.length ? heavy(beltTotal) + ' to carry' + (s.len ? (carry.flat ? ' · the longest is ' + s.len + ' cm' : ' · ' + s.len + ' cm in a row') : '') : 'Nothing ' + carry.on + ' the ' + carry.name + ' yet') : summary.length + ' parts · ' + totalWeight,
       tip: isBelt ? 'Drag to turn · Scroll to zoom · Click an item' : 'Drag to turn · Scroll to zoom · Click a part',
       isBuild: isBuild,
       isStrip: isStrip,
@@ -1310,8 +1379,15 @@ class Component extends DCLogic {
       beltPlaces: beltPlaces,
       beltItems: beltItems,
       beltCount: beltIds.length + ' of ' + beltMax + ' places',
-      beltFree: beltFull ? 'belt is full' : many(beltMax - beltIds.length, 'place', 'places') + ' free',
-      beltHow: 'Your belt has ' + beltMax + ' places. Pick what goes in them from the list. Click an item on the mat to read what it does, and open it on the bench to change its parts: the belt shows every item the way you built it.',
+      beltFree: beltFull ? carry.name + ' is full' : many(beltMax - beltIds.length, 'place', 'places') + ' free',
+      beltHow: 'Your ' + carry.name + ' has ' + beltMax + ' places. Pick what goes in them from the list. Click an item on the mat to read what it does, and open it on the bench to change its parts: the ' + carry.name + ' shows every item the way you built it.',
+      carryTab: carryName,
+      carryTitle: 'Your ' + carry.name,
+      carryAdd: 'Add to the ' + carry.name,
+      carryAct: carry.act,
+      hasHits: isBuild && !!cls.hits,
+      hits: hits,
+      hitsText: 'breaks after ' + many(hitsN, 'hit', 'hits'),
       selTitle: isBelt ? 'Selected item' : 'Selected part',
       selCap: isBelt ? 'What it does' : 'What it helps with',
       selEmpty: isBelt ? 'Click an item on the mat to read what it does. From there you can open it on the bench.' : 'Click any part on the model, or pick one from the list. You will see in simple words what that part helps with.',
@@ -1338,7 +1414,7 @@ class Component extends DCLogic {
       stats: stats,
       summary: sheet,
       partCountText: isBelt ? beltIds.length + ' of ' + beltMax + ' places' : summary.length + ' parts',
-      totalWeight: isBelt ? beltTotal + ' g' : totalWeight,
+      totalWeight: isBelt ? heavy(beltTotal) : totalWeight,
       sel: sel,
       hint: s.hint || '',
       hasHint: !!s.hint,

@@ -224,6 +224,7 @@
       this.nodes = [];
       this.byId = {};
       this.pick = [];
+      this.trays = [];
       this.def = null;
       this.sel = '';
       this.hover = '';
@@ -532,11 +533,16 @@
       this.scene.add(gobo);
     }
 
-    layoutProps(half) {
-      const hx = clamp(half, 12, 72);
+    /* The small things keep clear of the two ends of whatever is on show, up to a thing 220 cm long.
+       deep (optional) is half the depth of a pack that lies flat on the bench: the small things then move out
+       in front of it and behind it, so nothing ends up under a weapon. The lamp stays where it is. */
+    layoutProps(half, deep) {
+      const hx = clamp(half, 12, 110);
+      const push = Math.max(0, (deep || 0) - 9);
       this.props.forEach((p) => {
         const d = p.def;
-        p.grp.position.set(d.ax * hx + d.dx, d.y, d.dz);
+        const dz = d.lamp || !push ? d.dz : Math.sign(d.dz) * Math.min(80, Math.abs(d.dz) + push);
+        p.grp.position.set(d.ax * hx + d.dx, d.y, dz);
       });
     }
 
@@ -774,6 +780,7 @@
     clear() {
       this.nodes.forEach((n) => this.strip(n));
       this.root.clear();
+      this.trays = [];
       this.nodes = [];
       this.byId = {};
       this.pick = [];
@@ -846,32 +853,40 @@
         this.home = home;
         this.resetView();
       }
+      /* def.row: true = separate things standing in a row, 'flat' = separate things lying on the bench */
+      const flat = def.row === 'flat';
       def.nodes.forEach((nd, i) => {
         const node = { def: nd, id: nd.id, group: new T.Group(), body: new T.Group(), t: 0, target: 0, delay: 0, opt: null, anchor: new T.Vector3(), seed: ((i * 0.6180339 + 0.137) % 1) * 9 };
         node.group.add(node.body);
         this.byId[nd.id] = node;
         this.nodes.push(node);
         const host = nd.host ? this.byId[nd.host] : null;
-        (host ? host.group : this.root).add(node.group);
+        (host ? host.group : (flat ? this.tray(nd.grp || 0) : this.root)).add(node.group);
       });
       this.nodes.forEach((n) => this.buildNode(n, lo[n.id]));
       this.nodes.forEach((n) => { this.anchorOf(n); this.place(n); });
-      if (def.row) this.lineUp(def.gap == null ? 3 : def.gap);
+      if (flat) this.layFlat(def.gap == null ? 6 : def.gap);
+      else if (def.row) this.lineUp(def.gap == null ? 3 : def.gap);
       this.syncGlow();
-      const rb = this.restBox();
-      if (!rb.isEmpty()) {
-        this.center.set((rb.min.x + rb.max.x) / 2, 0, 0);
-        this.bench.position.copy(this.center);
-        this.cove.position.copy(this.center);
-        this.layoutProps((rb.max.x - rb.min.x) / 2);
-        this.placeLights();
-      }
+      const rb = flat ? this.worldBox() : this.restBox();
+      if (!rb.isEmpty()) this.seat(rb, flat ? (rb.max.z - rb.min.z) / 2 : 0);
       this.snap = true;
       this.fade = 0;
       this.boxDirty = true;
       this.shadowDirty = true;
       this.dirty = true;
       this.metrics(rb);
+    }
+
+    /* put the bench, the small things on it, the shadow square and the lights around the box of the thing on show */
+    seat(rb, deep) {
+      this.center.set((rb.min.x + rb.max.x) / 2, 0, 0);
+      this.bench.position.copy(this.center);
+      this.cove.position.copy(this.center);
+      this.layoutProps((rb.max.x - rb.min.x) / 2, deep);
+      this.shadowArea(rb);
+      this.placeLights();
+      this.seated = [this.center.x, (rb.max.x - rb.min.x) / 2];
     }
 
     /* A row of separate things (a belt of throwables; every part carries the number of its thing in def.grp):
@@ -897,6 +912,57 @@
         });
         x += (q.b.max.x - q.b.min.x) + gap;
       });
+    }
+
+    /* Things that lie flat each ride on a tray: a group turned so that the side that faced the viewer faces up. */
+    tray(g) {
+      if (!this.trays[g]) {
+        const t = new this.T.Group();
+        t.rotation.x = -Math.PI / 2;
+        this.root.add(t);
+        this.trays[g] = t;
+      }
+      return this.trays[g];
+    }
+
+    /* A pack of long things (melee weapons; every part carries the number of its thing in def.grp): lay each one
+       flat on its back, one behind the other, the first at the back. Lying down, a thing is as deep on the bench
+       as it was tall, and as tall as it was thick. */
+    layFlat(gap) {
+      const list = [];
+      this.trays.forEach((t, g) => {
+        const b = this.restBox(g);
+        if (!b.isEmpty()) list.push({ t: t, b: b });
+      });
+      let z = -(list.reduce((s, q) => s + (q.b.max.y - q.b.min.y), 0) + gap * Math.max(0, list.length - 1)) / 2;
+      list.forEach((q) => {
+        q.t.position.set(-(q.b.min.x + q.b.max.x) / 2, -q.b.min.z, z + q.b.max.y);
+        z += (q.b.max.y - q.b.min.y) + gap;
+      });
+    }
+
+    /* the box around everything on show as it stands in the scene (things on trays are turned, so they are measured here) */
+    worldBox() {
+      const box = new this.T.Box3();
+      const tb = new this.T.Box3();
+      this.root.updateMatrixWorld(true);
+      this.nodes.forEach((n) => n.body.children.forEach((m) => {
+        if (!m.isMesh || m.material.userData.ghost || !m.geometry.boundingBox) return;
+        box.union(tb.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld));
+      }));
+      return box;
+    }
+
+    /* the main light draws its shadows inside a square around the thing on show; a very long thing needs a bigger one */
+    shadowArea(box) {
+      const half = Math.max(SHADOW_HALF, (box.max.x - box.min.x) / 2 + 34);
+      const sc = this.key.shadow.camera;
+      if (sc.right === half) return;
+      sc.left = -half;
+      sc.right = half;
+      sc.top = half;
+      sc.bottom = -half;
+      sc.updateProjectionMatrix();
     }
 
     /* the size of the gun with every part in place (grp: only the parts of that one thing in a row) */
@@ -959,10 +1025,15 @@
       });
       if (node.def.out) { node.t = 1; node.delay = 0; this.place(node); }
       this.syncGlow();
+      /* a part that changes the length a great deal (the second blade of a paddle) moves the bench and the small
+         things on it as well, so that nothing ends up under the thing on show */
+      const rb = this.restBox();
+      const was = this.seated;
+      if (!this.def.row && was && !rb.isEmpty() && (Math.abs((rb.min.x + rb.max.x) / 2 - was[0]) > 16 || Math.abs((rb.max.x - rb.min.x) / 2 - was[1]) > 16)) this.seat(rb, 0);
       this.boxDirty = true;
       this.shadowDirty = true;
       this.dirty = true;
-      this.metrics();
+      this.metrics(rb);
     }
 
     select(id) {
