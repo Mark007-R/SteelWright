@@ -4,7 +4,9 @@
    Every gun is a list of parts; every part is a list of simple 3D shapes (units: cm).
    +X points to the muzzle, +Y is up, +Z is the gun's right side. All models are made up for this page.
    The throwables (gs-arm-throwables.js, gs-arm-gadgets.js, gs-arm-blades.js) are built the same way: they are
-   game items, so only what you see and hold from the outside is modelled. */
+   game items, so only what you see and hold from the outside is modelled.
+   So are the melee weapons (gs-arm-tools.js, gs-arm-knives.js, gs-arm-sports.js, gs-arm-guitar.js): tools,
+   sports gear and a guitar, each lying along +X with the end that hits on the right. */
 (function () {
   'use strict';
   const GS = window.GS = window.GS || {};
@@ -334,11 +336,132 @@
   /* stencil and print colours for text */
   const INK = { yellow: { c: 0xe2bd45, a: 0.9 }, white: { c: 0xe9e6dc, a: 0.88 }, black: { c: 0x17191c, a: 0.94, heavy: true }, red: { c: 0xb0281c, a: 0.95, heavy: true } };
 
+  /* ---------- things that lie along +X (melee weapons) ---------- */
+  /* a collar around the +X line from x0 to x1, between the radii r0 and r1 */
+  const sleeve = (x0, x1, r0, r1, m, y, z) => L([[0, r0], [0, r1], [x1 - x0, r1], [x1 - x0, r0], [0, r0]], x0, y || 0, z || 0, m, 'x');
+  /* tape or cord wound around a round handle from x0 to x1: a sleeve with a small step at every turn */
+  const wound = (x0, x1, r, m, pitch, y, z) => {
+    const n = Math.max(2, Math.round((x1 - x0) / (pitch || 0.9)));
+    const p = (x1 - x0) / n;
+    const pts = [[0, r - 0.06]];
+    for (let i = 0; i < n; i += 1) pts.push([i * p, r + 0.05], [(i + 1) * p - 0.03, r]);
+    pts.push([x1 - x0, r - 0.06]);
+    return L(pts, x0, y || 0, z || 0, m, 'x');
+  };
+  /* The part of a handle between x0 and x1, grown by d all round: a grip, a wrap or a collar over that handle.
+     secs are the handle's own oval sections (see LF in gs-geo.js). */
+  const over = (secs, x0, x1, d) => {
+    const at = (x) => {
+      let i = 0;
+      while (i < secs.length - 2 && secs[i + 1][0] < x) i += 1;
+      const a = secs[i];
+      const b = secs[i + 1];
+      const u = Math.max(0, Math.min(1, (x - a[0]) / (b[0] - a[0])));
+      return [x, a[1] + (b[1] - a[1]) * u - d, a[2] + (b[2] - a[2]) * u + d, a[3] + (b[3] - a[3]) * u + d, a[4] || 2.4];
+    };
+    const mid = secs.filter((q) => q[0] > x0 + 0.01 && q[0] < x1 - 0.01).map((q) => [q[0], q[1] - d, q[2] + d, q[3] + d, q[4] || 2.4]);
+    return [at(x0)].concat(mid, [at(x1)]);
+  };
+  /* Turn finished shapes around the line that points at the viewer (the Z axis through the origin). A thing is
+     drawn lying straight along +X and then leaned, so that it rests on the mat the way it would in real life.
+     Each shape also gets the direction its wood grain runs in (grain, see boxUV in gs-geo.js): along the thing
+     as it was drawn, so the grain leans with it. A shape drawn at an angle of its own may name that angle first. */
+  const tilt = (shapes, deg) => {
+    const list = flat(shapes);
+    if (!deg) return list.map((s) => Object.assign({}, s, { grain: s.grain || 0 }));
+    const a = deg * RAD;
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    const T = window.THREE;
+    const xy = (x, y) => [x * ca - y * sa, x * sa + y * ca];
+    const turn = (rot) => {
+      if (!rot || (!rot[0] && !rot[1])) return [0, 0, (rot ? rot[2] : 0) + deg];
+      const m = new T.Matrix4().makeRotationZ(a).multiply(new T.Matrix4().makeRotationFromEuler(new T.Euler(rot[0] * RAD, rot[1] * RAD, rot[2] * RAD)));
+      const e = new T.Euler().setFromRotationMatrix(m, 'XYZ');
+      return [e.x / RAD, e.y / RAD, e.z / RAD];
+    };
+    return list.map((s) => {
+      const o = Object.assign({}, s, { grain: (s.grain || 0) + deg });
+      if (s.k === 'cy') {
+        const p = xy(s.a[0], s.a[1]);
+        const q = xy(s.b[0], s.b[1]);
+        o.a = [p[0], p[1], s.a[2]];
+        o.b = [q[0], q[1], s.b[2]];
+        return o;
+      }
+      if (s.k === 'tb') {
+        o.pts = s.pts.map((p) => { const q = xy(p[0], p[1]); return [q[0], q[1], p[2]]; });
+        return o;
+      }
+      if (s.k === 'p') {
+        const pp = s.pos || [0, 0, 0];
+        const q = xy(pp[0], pp[1]);
+        o.pos = [q[0], q[1], pp[2]];
+        o.rot = turn(s.rot);
+        return o;
+      }
+      if (s.k === 'd') {
+        const q = xy(s.x, s.y);
+        o.x = q[0];
+        o.y = q[1];
+        o.rot = (s.rot || 0) + (s.side === 'l' ? -deg : deg);
+        return o;
+      }
+      if (s.k === 'x' || s.k === 'sp') {
+        const q = xy(s.x0, s.y || 0);
+        o.x1 = q[0] + (s.x1 - s.x0);
+        o.x0 = q[0];
+        o.y = q[1];
+        o.rot = turn(s.rot);
+        return o;
+      }
+      const q = xy(s.x || 0, s.y || 0);
+      o.x = q[0];
+      o.y = q[1];
+      o.rot = turn(s.rot);
+      return o;
+    });
+  };
+  /* the lean that puts two points of the under side on the mat together */
+  const leanOf = (p, q) => -Math.atan2(q[1] - p[1], q[0] - p[0]) / RAD;
+  /* the same for a curved under side: a and b are a few points of it near the left end and near the right end */
+  const restOf = (a, b) => {
+    const low = (pts, t) => Math.min.apply(null, pts.map((p) => p[0] * Math.sin(t) + p[1] * Math.cos(t)));
+    let lo = -40 * RAD;
+    let hi = 40 * RAD;
+    for (let i = 0; i < 40; i += 1) {
+      const t = (lo + hi) / 2;
+      if (low(a, t) > low(b, t)) lo = t; else hi = t;
+    }
+    return (lo + hi) / 2 / RAD;
+  };
+  /* everything one leaned thing needs: its part choices, the ways its parts come off and the places its parts sit,
+     all written for the thing lying straight and turned here */
+  const pose = (deg) => {
+    const a = deg * RAD;
+    const v = (p) => [p[0] * Math.cos(a) - p[1] * Math.sin(a), p[0] * Math.sin(a) + p[1] * Math.cos(a), p[2] || 0];
+    const all = (anchors) => {
+      if (!anchors) return null;
+      const o = {};
+      Object.keys(anchors).forEach((key) => { o[key] = v(anchors[key]); });
+      return o;
+    };
+    return {
+      deg: deg,
+      v: v,
+      out: (list) => list.map(v),
+      opt: (id, name, note, w, stats, shapes, anchors) => opt(id, name, note, w, stats, tilt(shapes, deg), all(anchors))
+    };
+  };
+
   /* ---------- the roster ---------- */
   /* A class may bring its own words for the page: its stat rows (stats), a colour finish to start with (finish),
      a belt with that many places (belt), the smallest box the camera frames (frame) and the name of the
      take-apart mode (strip). A single thing may also bring a short name for its button (tab) and, if it lies
-     flat, the view the camera starts from (view). */
+     flat, the view the camera starts from (view).
+     The melee class adds three more: kg (weigh the whole thing in kilograms), hits (the stat that says how many
+     hits a thing takes before it breaks, ten points for each hit) and carry (the words for its belt, which is a
+     pack: the things in it lie flat on the bench, side by side). */
   const CLASSES = [
     { id: 'pistol', label: 'Pistols' },
     { id: 'smg', label: 'SMGs' },
@@ -352,6 +475,15 @@
         keys: ['dmg', 'area', 'dur', 'ctl', 'rng'],
         name: { dmg: 'Damage', area: 'Area', dur: 'Lasts', ctl: 'Control', rng: 'Throw' },
         lbl: { dmg: 'DMG', area: 'AREA', dur: 'LASTS', ctl: 'CTL', rng: 'THROW' }
+      }
+    },
+    {
+      id: 'melee', label: 'Melee', finish: 'black', belt: 3, kg: true, hits: 'dur', strip: 'Take apart', base: 'standard parts',
+      carry: { name: 'pack', on: 'in', off: 'out of', one: 'out', act: 'Take out', lay: 'lying side by side', flat: true, gap: 7, view: [0.3, 0.74] },
+      stats: {
+        keys: ['dmg', 'rch', 'spd', 'dur', 'qt'],
+        name: { dmg: 'Damage', rch: 'Reach', spd: 'Speed', dur: 'Lasts', qt: 'Quiet' },
+        lbl: { dmg: 'DMG', rch: 'REACH', spd: 'SPD', dur: 'LASTS', qt: 'QUIET' }
       }
     }
   ];
@@ -379,6 +511,7 @@
     grooves: grooves, slots: slots, round: round, clampBase: clampBase, flipSight: flipSight,
     UP: UP, oval: oval, bent: bent, hoop: hoop, around: around, polar: polar, port: port, wrap: wrap,
     coat: coat, collar: collar, disc: disc, INK: INK,
+    sleeve: sleeve, wound: wound, over: over, tilt: tilt, leanOf: leanOf, restOf: restOf, pose: pose,
     opDot: opDot, opHolo: opHolo, opMicro: opMicro, opPrism: opPrism, scope: scope,
     mzFlash: mzFlash, mzComp: mzComp, mzBrake: mzBrake, mzSupp: mzSupp,
     ubVert: ubVert, ubAngled: ubAngled, ubStop: ubStop, ubBipod: ubBipod, sdLight: sdLight, sdLaser: sdLaser
